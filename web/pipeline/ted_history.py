@@ -23,7 +23,6 @@ import os
 import random
 import re
 import sys
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -34,6 +33,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import load  # noqa: E402
+
 
 API = "https://api.ted.europa.eu/v3/notices/search"
 SCRATCH = "/tmp/claude-0/-home-user-viran-prompt/cb198116-8bec-5130-afbb-4f1607772e2c/scratchpad"
@@ -64,8 +64,6 @@ FIELDS = [
 PT = {"open": "open", "restricted": "restricted", "neg-w-call": "negotiated", "neg-wo-call": "direct_award",
       "comp-dial": "competitive_dialogue", "innovation": "innovation_partnership", "comp-tend": "other",
       "oth-single": "other", "oth-mult": "other"}
-
-_local = threading.local()
 
 
 def _post(body, tries=7):
@@ -136,8 +134,8 @@ def fetch_buyer(country, name):
     os.replace(tmp, path)
     return rec, False
 
-
 # ---------------------------------------------------------------- mapping
+
 
 _PAREN = re.compile(r"\s*\([^()]*\)\s*$")
 
@@ -313,38 +311,34 @@ def main():
     print(f"{len(bl)} buyer names to query ({bl['prio'].sum()} with 2026 calls first); cache {CACHE_DIR}", flush=True)
     rows, stats = [], {"queried": 0, "cached": 0, "with_hits": 0, "with_rows": 0, "truncated": 0, "errors": 0,
                        "no_name_match": 0, "type": 0, "raw_notices": 0}
-    lock = threading.Lock()
-
     def work(r):
         rec, cached = fetch_buyer(r.country, r.buyer)
         rr, sk = to_rows(rec, load.norm_name(r.buyer))
-        return rec, cached, rr, sk
+        summary = {"cached": cached, "with_hits": rec["total"] > 0, "with_rows": bool(rr),
+                   "truncated": rec["truncated"], "raw_notices": len(rec["notices"]), **sk}
+        return summary, (pd.DataFrame(rr) if rr else None)  # small objects only: the raw record is dropped here
 
+    nrows = 0
     with ThreadPoolExecutor(THREADS) as ex:
         futs = {ex.submit(work, r): r for r in bl.itertuples()}
         for i, f in enumerate(as_completed(futs), 1):
-            r = futs[f]
+            r = futs.pop(f)
             try:
-                rec, cached, rr, sk = f.result()
+                summary, part = f.result()
             except Exception as e:  # noqa: BLE001
-                with lock:
-                    stats["errors"] += 1
+                stats["errors"] += 1
                 print(f"ERROR {r.country} {r.buyer[:60]!r}: {e}", flush=True)
                 continue
-            with lock:
-                stats["queried"] += 1
-                stats["cached"] += cached
-                stats["with_hits"] += rec["total"] > 0
-                stats["with_rows"] += bool(rr)
-                stats["truncated"] += rec["truncated"]
-                stats["raw_notices"] += len(rec["notices"])
-                for k, v in sk.items():
-                    stats[k] += v
-                rows += rr
+            stats["queried"] += 1
+            for k, v in summary.items():
+                stats[k] += int(v)
+            if part is not None:
+                rows.append(part)
+                nrows += len(part)
             if i % 250 == 0:
-                print(f"{i}/{len(bl)} {time.time() - t0:.0f}s rows={len(rows)} {stats}", flush=True)
+                print(f"{i}/{len(bl)} {time.time() - t0:.0f}s rows={nrows} {stats}", flush=True)
 
-    df = finish(pd.DataFrame(rows))
+    df = finish(pd.concat(rows, ignore_index=True))
     df = df.drop_duplicates(["ref", "bkey"])
     known = set(n["ref"])
     dup = df["ref"].isin(known)
