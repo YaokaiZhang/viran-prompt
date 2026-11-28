@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/real";
 import { useWidth } from "@/lib/hooks";
 import { Legend } from "@/components/shared/Term";
 import { MoneyCycle, TenderProfile } from "./MoneyCycle";
+import { GrantTender } from "./GrantTender";
 import { REAL_EU_CYCLE } from "@/data/real";
 
 const CLIFF_NOW = REAL_EU_CYCLE.effects.cliff_octnov_2026_vs_2025;
@@ -274,6 +275,8 @@ export function CliffView() {
       </section>
 
       <TenderProfile />
+
+      <GrantTender />
 
       <div className="border-t border-ink">
         <div className="page flex flex-wrap items-center justify-between gap-3 py-3">
