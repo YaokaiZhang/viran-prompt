@@ -91,6 +91,8 @@ def load_plans(path=None):
     it["pub_date"] = pd.to_datetime(it["pub_date"]).astype("datetime64[us]")
     it["value_pln"] = pd.to_numeric(it["value_pln"], errors="coerce")
     it = it[it["update"].fillna("") != "removed"]
+    if os.environ.get("PL_DEPT", "0") != "1" and "match" in it.columns:  # plans of a buyer's units (LLM "department")
+        it = it[it["match"].fillna("") != "llm_depa"]
     return it.reset_index(drop=True)
 
 

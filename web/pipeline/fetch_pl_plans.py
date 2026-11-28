@@ -182,7 +182,9 @@ def match_plans(pl):
     if os.path.exists(LLM):
         llm = pd.read_parquet(LLM)
         if {"bkey", "relation"} <= set(llm.columns):
-            llm = llm[llm["relation"].isin(["same", "department"])]
+            conf = llm["confidence"] if "confidence" in llm.columns else 1.0
+            llm = llm[(llm["relation"].eq("same") & (pd.to_numeric(conf, errors="coerce").fillna(1) >= 0.7)) | llm["relation"].eq("department")]
+            llm = llm[llm["bkey"].isin(set(b["bkey"]))]
             ncol = next((c for c in ("ext_name", "plan_name", "candidate_name", "name", "org_name", "organizationName") if c in llm.columns), None)
             nipcol = next((c for c in ("nip", "candidate_nip", "national_id") if c in llm.columns), None)
             todo = pl["bkey"].isna()
@@ -190,13 +192,16 @@ def match_plans(pl):
                 m = llm.assign(k=llm[nipcol].map(norm_nip)).dropna(subset=["k"]).drop_duplicates("k").set_index("k")["bkey"]
                 hit = pl.loc[todo, "nip"].map(m)
             elif ncol:
-                m = llm.assign(k=llm[ncol].map(norm_name)).dropna(subset=["k"]).drop_duplicates("k").set_index("k")["bkey"]
+                llm = llm.assign(k=llm[ncol].map(norm_name)).dropna(subset=["k"]).drop_duplicates("k").set_index("k")
+                m = llm["bkey"]
                 hit = pl.loc[todo, "nk"].map(m)
+                rel = pl.loc[todo, "nk"].map(llm["relation"])
             else:
                 hit = pd.Series(dtype=object)
             hit = hit[hit.notna()]
             pl.loc[hit.index, "bkey"] = hit
-            pl.loc[hit.index, "method"] = "llm"
+            # "department": a unit of the buyer (e.g. a city's school); kept apart, used only if PL_DEPT=1 in predict.load_plans
+            pl.loc[hit.index, "method"] = ("llm_" + rel.reindex(hit.index).fillna("same").str[:4]) if ncol and not nipcol else "llm_same"
     return pl, b
 
 
@@ -397,7 +402,8 @@ def phase_items():
           "versions_parsed": int(it.groupby(["plan_no", "version"]).ngroups), "items": int(len(it)),
           "items_by_year": {str(k): int(v) for k, v in it.drop_duplicates(["plan_no", "version", "pos"]).groupby("year").size().items()},
           "classifier_acc_2026": round(acc, 3) if acc else None,
-          "match_by_method": {str(k): int(v) for k, v in pl.drop_duplicates("bkey")["method"].value_counts().items()}}
+          "match_by_method": {str(k): int(v) for k, v in pl.sort_values("method", key=lambda x: x.map({"nip": 0, "name": 1, "paren": 2, "llm_same": 3, "llm_depa": 4})).drop_duplicates("bkey")["method"].value_counts().items()},
+          "plans_by_method": {str(k): int(v) for k, v in pl["method"].value_counts().items()}}
     json.dump(st, open(os.path.join(CACHE, "plan_stats.json"), "w"), indent=1)
     print(json.dumps(st, indent=1))
 
