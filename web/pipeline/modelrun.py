@@ -264,10 +264,10 @@ def tested_sources(ablation):
     ab = {a["key"]: a for a in ablation}
     return [
         {"key": "eib", "label": "EIB loans", "verdict": "not found",
-         "detail": "101 public borrowers with TED notices 2017-2025: calls after a signed EIB loan vs matched controls, ratio 0.77 "
-                   "(95% CI 0.51-1.15). No lift, so EIB loans are not in the score."},
+         "detail": "Call timing of a known buyer: 101 public borrowers with TED notices 2017-2025, calls after a signed EIB loan vs "
+                   "matched controls, ratio 0.77 (95% CI 0.51-1.15). No lift, so EIB loans are not in the score."},
         {"key": "cohesion", "label": "EU cohesion projects (Kohesio)", "verdict": "not found",
-         "detail": "228 matched beneficiaries (21% of EU buyers matched): no step in calls when a project starts, beyond trend and "
+         "detail": "Call timing of a known buyer: 228 matched beneficiaries (21% of EU buyers matched): no step in calls when a project starts, beyond trend and "
                    "placebo dates. Not in the score."},
         {"key": "rrf", "label": "Recovery fund payment gap", "verdict": "not found",
          "detail": "No link between a country's RRF payment gap and the EU-funded share of its TED calls (r ≈ -0.02). Not in the score."},
@@ -279,4 +279,19 @@ def tested_sources(ablation):
         {"key": "year_end", "label": "Year-end spending rush", "verdict": "not found",
          "detail": "TED calls 2017-2025 show no December rush (October peak +18%, January trough -28%). Contract awards rise 15% in "
                    "December; the UK, whose financial year ends in March, has no December bump."},
+        {"key": "value", "label": "EU money and big calls", "verdict": "not found",
+         "detail": "Money features (EU funding, loans, projects) do not improve predicting which calls will be big; the buyer's own "
+                   "past contract size does."},
+        # market-level findings from the money study (full-market TED 2018-2026); not used for a known buyer's timing
+        {"key": "money_cycle", "label": "EU programme cycle (market volume)", "verdict": "found",
+         "detail": "EU-funded call volume follows the programme cycle: the 2021-27 ramp lifted it x1.34 (CI 1.08-1.75) in 2025 vs 2024, "
+                   "x1.57 in cohesion-heavy countries; the RRF end already cut EU-funded calls x0.77 (0.71-0.89) in Oct-Nov 2026 vs "
+                   "2025; the 2014-20 closure showed no call cliff (x1.00). Market level only: it does not time a single buyer's call."},
+        {"key": "first_works", "label": "First-ever works call after EU funding", "verdict": "found",
+         "detail": "Cohesion beneficiaries are x1.56 more likely to publish their first-ever works (CPV 45) call within 5 years than "
+                   "matched buyers (46% vs 30%, n=280, CI +8.6 to +26 pp); engineering (CPV 71) x1.55; EIB borrowers x1.82 (n=34). "
+                   "Not yet tested inside the cold-start ranker."},
+        {"key": "eu_profile", "label": "What EU-funded tenders look like", "verdict": "found",
+         "detail": "EU-funded works tenders fail or are discontinued more often (+5.3 pp) but draw more bidders (-4.2 pp single-bid); "
+                   "EU-funded supplies have more single-bid awards (+8.3 pp)."},
     ]
