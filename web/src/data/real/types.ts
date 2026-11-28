@@ -42,6 +42,10 @@ export type Alert = {
   last_award_bids: number | null; // bids on the buyer's last award in this division, if published
   last_award_winner: string | null;
   evidence: Evidence[];
+  /** Polish buyers only: the pair's item in the buyer's published annual procurement plan (e-Zamówienia), from plan
+   * versions published before the cut-off. in_score: the plan features are part of the score and this is a top reason;
+   * otherwise it is a plain fact shown as evidence. */
+  plan?: { text: string; notice_ref: string; date: string; url: string; in_score: boolean };
 };
 
 /** "Don't bid" item: every award with a published bid count in this cell drew a single bid. */

@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/app/AppShell";
 import { Term } from "@/components/shared/Term";
 import type backtestJson from "@/data/backtest.json";
 import { REAL_META } from "@/data/real";
+import { COVERAGE, type CoverageProtocol, type CoverageUniverseKey } from "@/data/coverage";
 import { isFound, MODEL, MODEL_IS_FIXTURE, modelRow, rulesRow, type MethodScore, type Num, type PrPoint, type Tier } from "@/data/model";
 
 type Backtest = typeof backtestJson;
@@ -253,6 +254,91 @@ function Features() {
   );
 }
 
+/* ---------------- coverage: full universe (headline) vs calls our sources could have hinted at ---------------- */
+const T_AP_ALL = "Average precision where calls from pairs outside the ranked list count as never found. It drops when such calls are counted, and rises when calls with no data are set aside.";
+const COV_COLS: { k: CoverageUniverseKey; h: string; sub: string }[] = [
+  { k: "full", h: "All calls", sub: "headline" },
+  { k: "strict", h: "Pair seen before", sub: "buyer + category had a notice" },
+  { k: "loose", h: "Buyer seen before", sub: "any earlier notice" },
+];
+
+function CoverageTable({ p, caption }: { p: CoverageProtocol; caption: string }) {
+  const u = p.universes;
+  const tier = (k: CoverageUniverseKey, t: Tier["key"]) => u[k].tiers.find((x) => x.key === t);
+  const rows: { h: ReactNode; f: (k: CoverageUniverseKey) => string; moves?: boolean }[] = [
+    { h: "Calls with earlier data", f: (k) => pct(u[k].share_covered), moves: true },
+    { h: <Term k={T_AP}>AP over ranked pairs</Term>, f: (k) => dec2(u[k].ap) },
+    { h: "Top 100 that came true", f: (k) => pct(u[k].p_at_100) },
+    { h: "Top 500 that came true", f: (k) => pct(u[k].p_at_500) },
+    { h: <>“Likely” flags that came true</>, f: (k) => pct(tier(k, "likely")?.precision) },
+    { h: <>“Watch” flags that came true</>, f: (k) => pct(tier(k, "watch")?.precision) },
+    { h: <>Calls caught · “likely”</>, f: (k) => pct(tier(k, "likely")?.recall), moves: true },
+    { h: <>Calls caught · “watch”</>, f: (k) => pct(tier(k, "watch")?.recall), moves: true },
+    { h: "Calls caught · 2,000 flags", f: (k) => pct(u[k].recall_at_2000), moves: true },
+    { h: <Term k={T_AP_ALL}>AP counting every call</Term>, f: (k) => dec2(u[k].ap_all_positives), moves: true },
+  ];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px]">
+        <caption className="t-meta pb-2 text-left text-ink-2">{caption}</caption>
+        <thead>
+          <tr className="t-meta border-b border-ink text-ink-2">
+            <th className="py-2 text-left font-normal">Measure</th>
+            {COV_COLS.map((c) => (
+              <th key={c.k} className="py-2 pl-3 text-right align-bottom font-normal">
+                <span className={c.k === "full" ? "text-ink" : undefined}>{c.h}</span>
+                <span className="block text-[11px] normal-case tracking-normal text-mute">{c.sub}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-b border-line">
+              <td className={`py-2 text-[14px] ${r.moves ? "" : "text-ink-2"}`}>{r.h}</td>
+              {COV_COLS.map((c) => (
+                <td key={c.k} className={`mono py-2 pl-3 text-right text-[13px] ${c.k === "full" ? "font-medium text-ink" : "text-ink-2"}`}>{r.f(c.k)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function WhereWeHaveData() {
+  const a = COVERAGE.protocols.archive, t = COVERAGE.protocols.ted2026;
+  const s = a.universes.strict, f = a.universes.full;
+  const range = (c: string[]) => (c.length ? `${c[0]} – ${c[c.length - 1]}` : "");
+  return (
+    <section aria-labelledby="cov-title" className="border-t border-ink">
+      <div className="page py-8 md:py-10">
+        <div className="mb-6 grid gap-4 lg:grid-cols-12 lg:gap-6">
+          <div className="flex flex-col gap-2 lg:col-span-7">
+            <h2 id="cov-title" className="t-display-sm">Where we have data</h2>
+            <p className="t-lead max-w-[60ch] text-ink-2">
+              Some calls come from a buyer + category that none of our sources had seen before the cut-off, so no method using our data could have flagged them. We show both: the headline counts them as misses; the side columns set them aside to show how much of the gap is missing data, not a weak method.
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 self-end border-t border-ink lg:col-span-5">
+            <div className="border-b border-line py-3 pr-3"><dt className="t-meta text-ink-2">Archive calls with data</dt><dd className="t-fig mt-1">{pct(s.share_covered)}</dd></div>
+            <div className="border-b border-l border-line py-3 pl-3"><dt className="t-meta text-ink-2">Calls caught · 2,000 flags</dt><dd className="mono mt-1 text-[18px]">{pct(f.recall_at_2000)} <span className="text-ink-2">→ {pct(s.recall_at_2000)}</span></dd></div>
+          </dl>
+        </div>
+        <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
+          <CoverageTable p={a} caption={`Archive years · cut-offs ${range(a.cutoffs)}`} />
+          {t && <CoverageTable p={t} caption={`2026 check · cut-offs ${range(t.cutoffs)}`} />}
+        </div>
+        <ul className="mt-6 flex max-w-[90ch] flex-col gap-2 text-[14px] leading-snug text-ink-2">
+          <li>Precision does not move: Drawdown only ever ranks pairs with a notice in the last 5 years, so every flag is already in the covered set. Setting uncovered calls aside only shrinks the number of calls it could have caught, so recall rises. Rows in black change; grey rows are identical by construction.</li>
+          <li>{COVERAGE.limits}</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------- page ---------------- */
 /** /proof — the measured model (src/data/model.json), what each data source adds, and the ideas we tested. */
 export function ProofView({ backtest }: { backtest: Backtest }) {
@@ -329,6 +415,9 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
           <TradeOff />
         </div>
       </section>
+
+      {/* 2b · coverage diagnostic (never the headline) */}
+      <WhereWeHaveData />
 
       {/* 3 · calibration */}
       <section aria-labelledby="cal-title" className="border-t border-ink">

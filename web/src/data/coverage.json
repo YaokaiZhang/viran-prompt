@@ -1,0 +1,563 @@
+{
+ "generated": "2026-11-28",
+ "_definition": "Measured by web/pipeline/coverage_eval.py with the same model, walk-forward protocol and cut-offs as model.json (lead 3: scored month = cut-off + 3). A call = a (buyer, CPV division) pair with at least one call for tenders in the scored month in the complete TED record of the dataset's buyers (calls and covered_calls count pair-months; call_tenders counts tenders). Strict coverage: our sources held at least one notice of any type for that buyer and division published before the cut-off. Loose coverage: our sources held at least one earlier notice from that buyer in any division. Sources = the provided dataset (TED and national portals) + TED archive 2017-2025 + TED 2026 file; notices published on or after the cut-off never count. Uncovered calls are removed from the positives; candidate pairs that are only uncovered positives are removed from the candidate set, not counted as negatives. Precision = true positives / flags; flags only ever come from candidate pairs (pairs with a TED notice in the 5 years before the cut-off), and every candidate pair is covered by construction, so precision, P@k and AP over candidates cannot change: only recall (and ap_all_positives, which charges calls outside the candidate set as never found) change. ceiling = share of the universe's calls that are candidates. Tiers: likely p >= 0.5, watch p >= 0.2 (watch includes likely); flags_per_month per scored month. Full = the headline universe of model.json; covered numbers are a diagnostic, not the result.",
+ "limits": "False positives may not all be real: a flagged pair whose call was published only on a national portal (below the EU threshold, or not republished on TED) counts as a miss here, because labels come from TED alone. National portal data was not fetched for this check, so precision may be understated by an unknown amount.",
+ "full_matches_model_json": {
+  "archive": {
+   "ap": 0.39,
+   "p_at_100": 0.951,
+   "recall_at_2000": 0.218
+  },
+  "ted2026": {
+   "ap": 0.391,
+   "p_at_100": 0.983,
+   "recall_at_2000": 0.205
+  }
+ },
+ "protocols": {
+  "archive": {
+   "cutoffs": [
+    "2024-01-01",
+    "2024-02-01",
+    "2024-03-01",
+    "2024-04-01",
+    "2024-05-01",
+    "2024-06-01",
+    "2024-07-01",
+    "2024-08-01",
+    "2024-09-01",
+    "2024-10-01",
+    "2024-11-01",
+    "2024-12-01",
+    "2025-01-01",
+    "2025-02-01",
+    "2025-03-01",
+    "2025-04-01",
+    "2025-05-01",
+    "2025-06-01",
+    "2025-07-01",
+    "2025-08-01"
+   ],
+   "scored_months": 20,
+   "universes": {
+    "full": {
+     "calls": 102789,
+     "covered_calls": 102789,
+     "share_covered": 1.0,
+     "call_tenders": 157249,
+     "covered_call_tenders": 157249,
+     "share_covered_tenders": 1.0,
+     "candidate_rows": 1160071,
+     "ap": 0.39,
+     "p_at_20": 0.988,
+     "p_at_100": 0.951,
+     "p_at_500": 0.809,
+     "recall_at_2000": 0.218,
+     "ap_all_positives": 0.339,
+     "ceiling": 0.869,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.158,
+       "flags_per_month": 1234
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.376,
+       "flags_per_month": 5214
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.148,
+       "recall": 0.708,
+       "flags": 24542,
+       "fp": 20900,
+       "fn": 1498
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.238,
+       "recall": 0.547,
+       "flags": 11803,
+       "fp": 8992,
+       "fn": 2328
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.376,
+       "flags": 5214,
+       "fp": 3281,
+       "fn": 3206
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.477,
+       "recall": 0.279,
+       "flags": 3009,
+       "fp": 1573,
+       "fn": 3703
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.158,
+       "flags": 1234,
+       "fp": 420,
+       "fn": 4326
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.806,
+       "recall": 0.082,
+       "flags": 526,
+       "fp": 102,
+       "fn": 4716
+      }
+     ]
+    },
+    "strict": {
+     "calls": 102789,
+     "covered_calls": 90572,
+     "share_covered": 0.881,
+     "call_tenders": 157249,
+     "covered_call_tenders": 142961,
+     "share_covered_tenders": 0.909,
+     "candidate_rows": 1160071,
+     "ap": 0.39,
+     "p_at_20": 0.988,
+     "p_at_100": 0.951,
+     "p_at_500": 0.809,
+     "recall_at_2000": 0.248,
+     "ap_all_positives": 0.385,
+     "ceiling": 0.986,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.18,
+       "flags_per_month": 1234
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.427,
+       "flags_per_month": 5214
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.148,
+       "recall": 0.804,
+       "flags": 24542,
+       "fp": 20900,
+       "fn": 887
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.238,
+       "recall": 0.621,
+       "flags": 11803,
+       "fp": 8992,
+       "fn": 1718
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.427,
+       "flags": 5214,
+       "fp": 3281,
+       "fn": 2595
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.477,
+       "recall": 0.317,
+       "flags": 3009,
+       "fp": 1573,
+       "fn": 3092
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.18,
+       "flags": 1234,
+       "fp": 420,
+       "fn": 3715
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.806,
+       "recall": 0.094,
+       "flags": 526,
+       "fp": 102,
+       "fn": 4105
+      }
+     ]
+    },
+    "loose": {
+     "calls": 102789,
+     "covered_calls": 101088,
+     "share_covered": 0.983,
+     "call_tenders": 157249,
+     "covered_call_tenders": 154309,
+     "share_covered_tenders": 0.981,
+     "candidate_rows": 1160071,
+     "ap": 0.39,
+     "p_at_20": 0.988,
+     "p_at_100": 0.951,
+     "p_at_500": 0.809,
+     "recall_at_2000": 0.222,
+     "ap_all_positives": 0.345,
+     "ceiling": 0.884,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.161,
+       "flags_per_month": 1234
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.383,
+       "flags_per_month": 5214
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.148,
+       "recall": 0.72,
+       "flags": 24542,
+       "fp": 20900,
+       "fn": 1413
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.238,
+       "recall": 0.556,
+       "flags": 11803,
+       "fp": 8992,
+       "fn": 2243
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.371,
+       "recall": 0.383,
+       "flags": 5214,
+       "fp": 3281,
+       "fn": 3120
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.477,
+       "recall": 0.284,
+       "flags": 3009,
+       "fp": 1573,
+       "fn": 3618
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.659,
+       "recall": 0.161,
+       "flags": 1234,
+       "fp": 420,
+       "fn": 4241
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.806,
+       "recall": 0.084,
+       "flags": 526,
+       "fp": 102,
+       "fn": 4631
+      }
+     ]
+    }
+   },
+   "candidates_not_covered": {
+    "strict": 0,
+    "loose": 0,
+    "of": 1160071
+   },
+   "covered_outside_candidates": 1255
+  },
+  "ted2026": {
+   "cutoffs": [
+    "2026-03-01",
+    "2026-04-01",
+    "2026-05-01",
+    "2026-06-01",
+    "2026-07-01",
+    "2026-08-01"
+   ],
+   "scored_months": 6,
+   "universes": {
+    "full": {
+     "calls": 34363,
+     "covered_calls": 34363,
+     "share_covered": 1.0,
+     "call_tenders": 51193,
+     "covered_call_tenders": 51193,
+     "share_covered_tenders": 1.0,
+     "candidate_rows": 401729,
+     "ap": 0.391,
+     "p_at_20": 1.0,
+     "p_at_100": 0.983,
+     "p_at_500": 0.818,
+     "recall_at_2000": 0.205,
+     "ap_all_positives": 0.345,
+     "ceiling": 0.882,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.169,
+       "flags_per_month": 1500
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.391,
+       "flags_per_month": 6182
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.147,
+       "recall": 0.723,
+       "flags": 28190,
+       "fp": 24047,
+       "fn": 1584
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.234,
+       "recall": 0.565,
+       "flags": 13822,
+       "fp": 10584,
+       "fn": 2489
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.391,
+       "flags": 6182,
+       "fp": 3944,
+       "fn": 3489
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.467,
+       "recall": 0.291,
+       "flags": 3573,
+       "fp": 1906,
+       "fn": 4060
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.169,
+       "flags": 1500,
+       "fp": 530,
+       "fn": 4758
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.782,
+       "recall": 0.089,
+       "flags": 655,
+       "fp": 142,
+       "fn": 5215
+      }
+     ]
+    },
+    "strict": {
+     "calls": 34363,
+     "covered_calls": 30852,
+     "share_covered": 0.898,
+     "call_tenders": 51193,
+     "covered_call_tenders": 47431,
+     "share_covered_tenders": 0.927,
+     "candidate_rows": 401729,
+     "ap": 0.391,
+     "p_at_20": 1.0,
+     "p_at_100": 0.983,
+     "p_at_500": 0.818,
+     "recall_at_2000": 0.229,
+     "ap_all_positives": 0.384,
+     "ceiling": 0.983,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.188,
+       "flags_per_month": 1500
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.435,
+       "flags_per_month": 6182
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.147,
+       "recall": 0.806,
+       "flags": 28190,
+       "fp": 24047,
+       "fn": 999
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.234,
+       "recall": 0.63,
+       "flags": 13822,
+       "fp": 10584,
+       "fn": 1904
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.435,
+       "flags": 6182,
+       "fp": 3944,
+       "fn": 2904
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.467,
+       "recall": 0.324,
+       "flags": 3573,
+       "fp": 1906,
+       "fn": 3475
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.188,
+       "flags": 1500,
+       "fp": 530,
+       "fn": 4173
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.782,
+       "recall": 0.1,
+       "flags": 655,
+       "fp": 142,
+       "fn": 4630
+      }
+     ]
+    },
+    "loose": {
+     "calls": 34363,
+     "covered_calls": 34017,
+     "share_covered": 0.99,
+     "call_tenders": 51193,
+     "covered_call_tenders": 50772,
+     "share_covered_tenders": 0.992,
+     "candidate_rows": 401729,
+     "ap": 0.391,
+     "p_at_20": 1.0,
+     "p_at_100": 0.983,
+     "p_at_500": 0.818,
+     "recall_at_2000": 0.207,
+     "ap_all_positives": 0.348,
+     "ceiling": 0.891,
+     "tiers": [
+      {
+       "key": "likely",
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.171,
+       "flags_per_month": 1500
+      },
+      {
+       "key": "watch",
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.395,
+       "flags_per_month": 6182
+      }
+     ],
+     "pr_curve": [
+      {
+       "threshold": 0.05,
+       "precision": 0.147,
+       "recall": 0.731,
+       "flags": 28190,
+       "fp": 24047,
+       "fn": 1527
+      },
+      {
+       "threshold": 0.1,
+       "precision": 0.234,
+       "recall": 0.571,
+       "flags": 13822,
+       "fp": 10584,
+       "fn": 2431
+      },
+      {
+       "threshold": 0.2,
+       "precision": 0.362,
+       "recall": 0.395,
+       "flags": 6182,
+       "fp": 3944,
+       "fn": 3431
+      },
+      {
+       "threshold": 0.3,
+       "precision": 0.467,
+       "recall": 0.294,
+       "flags": 3573,
+       "fp": 1906,
+       "fn": 4002
+      },
+      {
+       "threshold": 0.5,
+       "precision": 0.646,
+       "recall": 0.171,
+       "flags": 1500,
+       "fp": 530,
+       "fn": 4700
+      },
+      {
+       "threshold": 0.7,
+       "precision": 0.782,
+       "recall": 0.09,
+       "flags": 655,
+       "fp": 142,
+       "fn": 5157
+      }
+     ]
+    }
+   },
+   "candidates_not_covered": {
+    "strict": 0,
+    "loose": 0,
+    "of": 401729
+   },
+   "covered_outside_candidates": 533
+  }
+ }
+}
