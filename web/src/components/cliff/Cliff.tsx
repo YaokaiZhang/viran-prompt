@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CLIFF_AGG, CLIFF_AUG, CLIFF_DEC, CLIFF_JUN, CLIFF_LAST_DATA, CLIFF_MONTHS, CLIFF_STOPS, COUNTRIES, type Country, type CountryStatus } from "@/data/sim";
+import { CLIFF_AGG, CLIFF_AUG, CLIFF_DEC, CLIFF_JUN, CLIFF_LAST_DATA, CLIFF_MONTHS, CLIFF_STOPS, COUNTRIES, type Country, type CountryStatus, type Stop } from "@/data/sim";
 import { FACTS } from "@/data/facts";
 import { PageHeader } from "@/components/app/AppShell";
-import { StopRow } from "@/components/app/Rows";
+import { SignalTags } from "@/components/shared/Signal";
+import { eur } from "@/lib/motion";
 import { EmptyState } from "@/components/shared/bits";
 import { Legend } from "@/components/shared/Term";
 import { useReducedMotion, useWidth } from "@/lib/hooks";
@@ -210,5 +211,24 @@ export function CliffView() {
         </section>
       )}
     </>
+  );
+}
+
+/** Simulated stop row (this page is an illustration; its buyers have no page). */
+function StopRow({ s }: { s: Stop }) {
+  return (
+    <div className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-[#F2C9C0] bg-stop-wash py-3 pr-3 pl-5">
+      <span aria-hidden="true" className="hatch-stop absolute inset-y-0 left-0 w-[3px]" />
+      <span className="mono text-[13px] text-stop" aria-hidden="true">⊘</span>
+      <span className="min-w-0">
+        <span className="t-body block truncate font-medium">{s.buyer}</span>
+        <span className="t-body block truncate text-ink-2">{s.category}</span>
+      </span>
+      <span className="t-fig-sm pt-0.5 text-right text-stop" title="Expected loss if you bid">{eur(s.ev)}</span>
+      <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3">
+        <SignalTags ks={s.signals} tone="stop" />
+        <span className="t-meta text-stop">{s.reason}</span>
+      </span>
+    </div>
   );
 }

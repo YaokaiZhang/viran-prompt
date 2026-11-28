@@ -1,10 +1,8 @@
 /**
- * ALL simulated data for Drawdown, in one module. Nothing here is a real claim.
- * Real facts live in facts.ts. Live buyers are coded (no real place names).
+ * Simulated data, kept only for the illustrations: the story chapters (BOOK_ROWS, CASCADE, CLIFF_AGG)
+ * and the /cliff page. Nothing here is a real claim. The product screens (bid book, buyers, proof)
+ * read the real data in ./real and ./backtest.json. Real facts live in facts.ts.
  * City of Tallinn appears only as a historical case file built from the real EIB facts.
- *
- * Single source of truth: every alert's pot, lead time and deadline are read from that
- * buyer's ledger, so the bid book, the drawer and the ledger always agree.
  */
 import { FACTS } from "./facts";
 import { eur as eurS } from "@/lib/motion";
@@ -60,8 +58,6 @@ function hashStr(str: string) { let h = 2166136261; for (const c of str) h = Mat
 
 /* ---------------- Ledger types ---------------- */
 export type PotType = "EIB LOAN" | "EU RRF" | "FRAMEWORK CAP" | "OWN BUDGET" | "INVESTMENT PLAN";
-/** What each fund type is called on screen. */
-export const POT_LABEL: Record<PotType, string> = { "EIB LOAN": "EU bank loan", "EU RRF": "EU recovery fund", "FRAMEWORK CAP": "Contract limit", "OWN BUDGET": "Own budget", "INVESTMENT PLAN": "Investment plan" };
 export type Prediction = { month: number; p: number; title: string; value: number; signal: SignalKey };
 export type Pot = {
   id: string;
@@ -273,7 +269,6 @@ export const ALERTS: Alert[] = ROWS.map(([buyer, slug, country, category, signal
   };
 });
 
-export const LEDGER_SLUGS = Array.from(new Set(["fr-n-0412", "pt-l-0091", ...ALERTS.map((a) => a.slug), ...STOPS.map((s) => s.slug)]));
 
 /* ---------------- Tallinn: historical case file (real facts, no live prediction) ---------------- */
 export const TALLINN_CASE = {

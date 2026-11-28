@@ -1,140 +1,78 @@
 "use client";
 import { useMemo, useState } from "react";
-import type { Alert, Stop } from "@/data/sim";
-import { monthLabel, SIGNAL_LABEL } from "@/data/sim";
-import { useMedia, useWidth } from "@/lib/hooks";
-import { eur } from "@/lib/motion";
+import { useWidth } from "@/lib/hooks";
+import { fmtMonth, monthIndex, NOW_MONTH, type Scored } from "@/lib/real";
+
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const ymOf = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
 /**
- * Bid book hero (5.1): now -> +24 months. Positive alerts float above the axis (area ~ EV),
- * stop alerts sit below it, hatched, at the month their pot empties.
+ * Bid book hero: calls expected per month (sum of the monthly chances of the alerts open that month).
+ * Hovering a row lights up its window; clicking a month filters the list to alerts open that month.
  */
-export function HorizonStrip({
-  alerts,
-  stops,
-  hovered,
-  onHover,
-  onOpen,
-}: {
-  alerts: Alert[];
-  stops: Stop[];
-  hovered: string | null;
-  onHover: (id: string | null) => void;
-  onOpen: (id: string, el: Element) => void;
-}) {
-  const phone = !useMedia("(min-width: 768px)", true);
+export function HorizonStrip({ alerts, hovered, month, onMonth }: { alerts: Scored[]; hovered: string | null; month: string | null; onMonth: (m: string | null) => void }) {
   const { ref, w: measured } = useWidth<HTMLDivElement>(1200);
-  const w = Math.max(phone ? 720 : 600, measured);
-  const H = phone ? 136 : 176;
-  const axis = phone ? 72 : 104;
-  const padL = 132, padR = 20;
-  const [tip, setTip] = useState<{ x: number; y: number; title: string; sub: string; tone: "flow" | "stop" } | null>(null);
-  const x = (m: number) => padL + (Math.min(24, Math.max(0, m)) / 24) * (w - padL - padR);
-  const maxEv = Math.max(1, ...alerts.map((a) => a.ev));
-  const scale = phone ? 0.7 : 1;
+  const w = Math.max(640, measured);
+  const H = 168, axis = 132, top = 22, padL = 0, padR = 0;
+  const start = monthIndex(NOW_MONTH);
+  const last = Math.min(start + 14, Math.max(start + 13, ...alerts.map((a) => monthIndex(a.window.to))));
+  const n = last - start + 1;
+  const bw = (w - padL - padR) / n;
+  const x = (i: number) => padL + (i - start) * bw;
+  const [tip, setTip] = useState<number | null>(null);
 
-  const placed = useMemo(() => {
-    const lanes = phone ? [axis - 18, axis - 40, axis - 62] : [axis - 24, axis - 54, axis - 84];
-    const out: { a: Alert; cx: number; cy: number; r: number }[] = [];
-    [...alerts].sort((p, q) => q.ev - p.ev).forEach((a) => {
-      const r = (4 + 12 * Math.sqrt(a.ev / maxEv)) * scale;
-      const jit = ((parseInt(a.id.slice(1), 10) * 37) % 9) / 9 - 0.45;
-      const cx = x(a.lead + jit * 0.8);
-      let lane = lanes.findIndex((ly) => out.every((o) => o.cy !== ly || Math.abs(o.cx - cx) > o.r + r + 4));
-      if (lane < 0) lane = out.length % 3;
-      out.push({ a, cx, cy: lanes[lane], r });
+  const bars = useMemo(() => {
+    return Array.from({ length: n }, (_, k) => {
+      const i = start + k;
+      const open = alerts.filter((a) => monthIndex(a.window.from) <= i && i <= monthIndex(a.window.to));
+      return { i, open: open.length, calls: open.reduce((s, a) => s + a.probability, 0) };
     });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alerts, w, phone, maxEv]);
-
-  const stopPlaced = useMemo(() => {
-    const out: { s: Stop; cx: number; cy: number }[] = [];
-    [...stops].sort((a, b) => a.emptyAt - b.emptyAt).forEach((s) => {
-      const cx = x(s.emptyAt) + 12;
-      const near = out.filter((o) => Math.abs(o.cx - cx) < 14).length;
-      out.push({ s, cx, cy: axis + (phone ? 18 : 22) + near * 15 });
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stops, w, phone]);
+  }, [alerts, n, start]);
+  const max = Math.max(1, ...bars.map((b) => b.calls));
+  const hot = alerts.find((a) => a.id === hovered) ?? null;
+  const tb = tip !== null ? bars.find((b) => b.i === tip) : null;
 
   return (
     <div className="relative">
-    <p className="t-meta mb-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-ink-2" aria-hidden="true">
-      <span className="inline-flex items-center gap-2"><svg width="22" height="14"><circle cx="5" cy="7" r="4" fill="#1DBF73" fillOpacity={0.85} stroke="#0E8A57" /><circle cx="15" cy="7" r="6.5" fill="#1DBF73" fillOpacity={0.85} stroke="#0E8A57" /></svg>Tender expected · bigger = more € to win</span>
-      <span className="inline-flex items-center gap-2"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="url(#hatch-stop)" stroke="#D23A1E" /><line x1="3.5" y1="10.5" x2="10.5" y2="3.5" stroke="#D23A1E" strokeWidth={1.25} /></svg>Fund empty · stop bidding</span>
-      <span>Hover a dot for details</span>
-    </p>
-    <div className="relative">
-    <div ref={ref} className="scroll-x w-full snap-x">
-      <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="group" aria-label="Horizon: expected tenders over the next 24 months above the line, stop alerts below it">
-        {/* month ticks */}
-        {Array.from({ length: 25 }, (_, m) => (
-          <g key={m}>
-            <line x1={x(m)} x2={x(m)} y1={axis} y2={axis + (m % 3 === 0 ? 6 : 3)} stroke={m % 3 === 0 ? "#0A0A0A" : "#C9C9C9"} strokeWidth={1} />
-            {m % 3 === 0 && m > 0 && m < 24 && (
-              <text x={x(m)} y={H - 6} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#3A3A3A">{monthLabel(m, true)}</text>
-            )}
-          </g>
-        ))}
-        <text x={x(24)} y={H - 6} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#3A3A3A">+24 MO</text>
-        <line x1={padL - 8} x2={w - padR + 4} y1={axis} y2={axis} stroke="#0A0A0A" strokeWidth={1} />
-        {/* NOW */}
-        <g className="now-pulse">
-          <line x1={x(0)} x2={x(0)} y1={8} y2={H - 20} stroke="#0A0A0A" strokeWidth={1} />
-        </g>
-        <text x={x(0) - 6} y={18} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">NOW</text>
-        {!phone && (
-          <g fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2">
-            <text x={0} y={axis - 46} fill="#0E8A57">TENDERS</text>
-            <text x={0} y={axis - 32} fill="#0E8A57">COMING ↑</text>
-            <text x={0} y={axis + 26} fill="#D23A1E">STOP</text>
-            <text x={0} y={axis + 40} fill="#D23A1E">BIDDING ↓</text>
-          </g>
-        )}
-
-        {placed.map(({ a, cx, cy, r }, i) => {
-          const hot = hovered === a.id;
-          return (
-            <g
-              key={a.id}
-              role="button"
-              tabIndex={0}
-              aria-label={`${a.buyer}: expected value ${eur(a.ev)}, about ${a.lead} months`}
-              className="dot-drop cursor-pointer outline-none"
-              style={{ animationDelay: `${i * 30}ms` }}
-              onMouseEnter={() => { onHover(a.id); setTip({ x: cx, y: cy - r - 8, title: `${a.buyer} · ${a.category}`, sub: `${eur(a.ev)} to win · in ~${a.lead} mo · ${Math.round(a.pTender * 100)}% chance · ${SIGNAL_LABEL[a.signals[0]]}`, tone: "flow" }); }}
-              onMouseLeave={() => { onHover(null); setTip(null); }}
-              onFocus={() => onHover(a.id)}
-              onBlur={() => onHover(null)}
-              onClick={(e) => onOpen(a.id, e.currentTarget)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(a.id, e.currentTarget); } }}
-            >
-              <circle cx={cx} cy={cy} r={Math.max(r + 6, 11)} fill="transparent" />
-              <circle cx={cx} cy={cy} r={r} fill="#1DBF73" fillOpacity={0.85} stroke={hot ? "#0A0A0A" : "#0E8A57"} strokeWidth={hot ? 2 : 1} />
-              {hot && <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke="#0A0A0A" strokeWidth={1} />}
-            </g>
-          );
-        })}
-        {stopPlaced.map(({ s, cx, cy }, i) => (
-          <g key={s.id} className="dot-drop cursor-help" style={{ animationDelay: `${(placed.length + i) * 30}ms` }}
-            onMouseEnter={() => setTip({ x: cx, y: cy - 12, title: `${s.buyer} · ${s.category}`, sub: `⊘ ${s.reason} · expected loss ${eur(s.ev)} if you bid`, tone: "stop" })}
-            onMouseLeave={() => setTip(null)}>
-            <circle cx={cx} cy={cy} r={11} fill="transparent" />
-            <circle cx={cx} cy={cy} r={6} fill="url(#hatch-stop)" stroke="#D23A1E" strokeWidth={1} />
-            <line x1={cx - 3.5} y1={cy + 3.5} x2={cx + 3.5} y2={cy - 3.5} stroke="#D23A1E" strokeWidth={1.25} />
-          </g>
-        ))}
-      </svg>
-    </div>
-    {tip && (
-      <div className="tip-in pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full border border-ink bg-paper px-3 py-2 whitespace-nowrap" style={{ left: Math.min(Math.max(tip.x, 180), w - 180), top: tip.y }}>
-        <p className="text-[13px] font-medium">{tip.title}</p>
-        <p className={`mono mt-0.5 text-[12px] ${tip.tone === "stop" ? "text-stop" : "text-flow"}`}>{tip.sub}</p>
+      <div ref={ref} className="w-full">
+        <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="group" aria-label="Calls expected per month over the coming months">
+          {hot && (
+            <rect x={x(monthIndex(hot.window.from))} y={top - 14} width={(Math.min(last, monthIndex(hot.window.to)) - monthIndex(hot.window.from) + 1) * bw} height={axis - top + 14} fill="#E6F6EE" />
+          )}
+          {bars.map((b) => {
+            const h = b.i === start ? 0 : ((axis - top - 10) * b.calls) / max;
+            const ym = ymOf(b.i);
+            const sel = month === ym;
+            const inHot = hot && monthIndex(hot.window.from) <= b.i && b.i <= monthIndex(hot.window.to);
+            return (
+              <g key={b.i}
+                role={b.i === start ? undefined : "button"}
+                tabIndex={b.i === start ? undefined : 0}
+                aria-pressed={b.i === start ? undefined : sel}
+                aria-label={b.i === start ? undefined : `${fmtMonth(ym)}: ${b.open} alerts open, about ${b.calls.toFixed(1)} calls expected`}
+                className={b.i === start ? "" : "cursor-pointer outline-none"}
+                onMouseEnter={() => setTip(b.i)} onMouseLeave={() => setTip(null)}
+                onClick={() => b.i !== start && onMonth(sel ? null : ym)}
+                onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && b.i !== start) { e.preventDefault(); onMonth(sel ? null : ym); } }}>
+                <rect x={x(b.i)} y={top} width={bw} height={axis - top} fill="transparent" />
+                {h > 0 && <rect x={x(b.i) + 3} y={axis - h} width={bw - 6} height={h} fill={sel || inHot ? "#1DBF73" : month ? "#C9C9C9" : "#0A0A0A"} opacity={tip === b.i && !sel ? 0.75 : 1} />}
+                <line x1={x(b.i)} x2={x(b.i)} y1={axis} y2={axis + ((b.i % 12) === 0 ? 8 : 4)} stroke={(b.i % 12) === 0 ? "#0A0A0A" : "#C9C9C9"} />
+                <text x={x(b.i) + bw / 2} y={axis + 18} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="10.5" letterSpacing="1" fill={sel ? "#0E8A57" : "#3A3A3A"}>{MON[b.i % 12]}</text>
+                {(b.i % 12 === 0 || b.i === start) && <text x={x(b.i) + bw / 2} y={axis + 32} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="10.5" letterSpacing="1" fill="#8A8A8A">{Math.floor(b.i / 12)}</text>}
+              </g>
+            );
+          })}
+          <line x1={0} x2={w} y1={axis} y2={axis} stroke="#0A0A0A" />
+          <g className="now-pulse"><line x1={x(start) + bw / 2} x2={x(start) + bw / 2} y1={top - 14} y2={axis} stroke="#0A0A0A" /></g>
+          <text x={x(start) + bw / 2 + 6} y={top - 4} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">NOW</text>
+        </svg>
       </div>
-    )}
-    </div>
+      {tb && tb.i !== start && (
+        <div className="tip-in pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full border border-ink bg-paper px-3 py-2 whitespace-nowrap" style={{ left: Math.min(Math.max(x(tb.i) + bw / 2, 120), w - 120), top: top + 6 }}>
+          <p className="text-[13px] font-medium">{fmtMonth(ymOf(tb.i))}</p>
+          <p className="mono mt-0.5 text-[12px] text-flow">~{tb.calls.toFixed(1)} calls expected · {tb.open} alerts open</p>
+        </div>
+      )}
     </div>
   );
 }

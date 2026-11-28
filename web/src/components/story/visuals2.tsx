@@ -104,7 +104,7 @@ export function ElectionClock({ clock }: { clock: Clock }) {
   );
 }
 
-/* ------------------------------------------------------------------ 08 · proof: a rolling cut-off, scored month by month (empty until measured) */
+/* ------------------------------------------------------------------ 08 · proof: a rolling cut-off, scored month by month (real backtest values) */
 const MONTHS = ["DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV"];
 const FIRST_CUT = 3; // 1 Mar 2026
 const STEPS = 6; // cut-offs Mar..Aug, scored months Jun..Nov
@@ -132,11 +132,15 @@ export function ProofLoop({ clock }: { clock: Clock }) {
   const scored = Math.min(STEPS - 1, step); // index into monthly
   const xs = mx(k + LEAD);
   const C0 = G.chart, cy0 = C0.y + 56, cy1 = C0.y + C0.h - 64;
-  const yv = (v: number) => cy1 - (cy1 - cy0) * (v / 100);
   const dd = monthly.map((m) => m.drawdown_pct), bl = monthly.map((m) => m.baseline_pct);
+  const measured = dd.some((v) => v != null);
+  // y scale: 0 .. a round 5% step above the highest measured value (100% before results exist)
+  const top = measured ? Math.ceil((Math.max(...[...dd, ...bl].map((v) => v ?? 0)) * 1.15) / 5) * 5 : 100;
+  const yv = (v: number) => cy1 - (cy1 - cy0) * (v / top);
+  const xl = mx(FIRST_CUT + LEAD) - 12;
   const line = (vals: (number | null)[]) => vals.map((v, i) => (v == null || i > scored ? null : `${r2(mx(FIRST_CUT + LEAD + i) + mw / 2)},${r2(yv(v))}`)).filter(Boolean).join(" ");
   return (
-    <Stage label={`A rolling test. At each cut-off Drawdown only sees data up to that date. Tenders published ${LEAD} months later are scored, then the cut-off moves forward one month and Drawdown re-weights its signals from what it got wrong. Scored months: ${monthly[0].month} to ${monthly[STEPS - 1].month}. ${dd.every((v) => v == null) ? "Results are not in yet." : ""}`}>
+    <Stage label={`A rolling test. At each cut-off Drawdown only sees data up to that date. Tenders published ${LEAD} months later are scored, then the cut-off moves forward one month and Drawdown re-weights its signals from what it got wrong. Scored months: ${monthly[0].month} to ${monthly[STEPS - 1].month}. ${measured ? `Share of calls flagged: Drawdown ${dd.join("%, ")}%; repeat-buyer guess ${bl.join("%, ")}%. The last month is partial.` : "Results are not in yet."}`}>
       <g opacity={fade}>
         <g opacity={intro}>
           <T x={G.x0} y={G.bar - 14} size={ph ? 10 : 12} weight={500}>{ph ? "SEEN" : "WHAT DRAWDOWN HAS SEEN"}</T>
@@ -163,14 +167,16 @@ export function ProofLoop({ clock }: { clock: Clock }) {
           <rect x={G.x0} y={C0.y} width={G.x1 - G.x0} height={C0.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
           <T x={G.x0 + 18} y={C0.y + 30} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? `Score each month` : `Score each month: that month's tenders flagged ≥ ${LEAD} months ahead`}</T>
           <T x={G.x0 + 18} y={C0.y + C0.h - 16} size={10.5} fill={C.ink2}>{ph ? "THEN IT RE-WEIGHTS ITS SIGNALS" : "AFTER EACH MONTH IT RE-WEIGHTS ITS SIGNALS FROM WHAT IT MISSED, THEN THE CUT-OFF MOVES ON"}</T>
-          {dd.every((v) => v == null) && !ph && <>
+          {!measured && !ph && <>
             <T x={G.x0 + 18} y={cy0 + 10} size={11} fill={C.ink2}>RESULTS NOT IN YET</T>
             <T x={G.x0 + 18} y={cy0 + 28} size={10.5} fill={C.mute}>NO NUMBER UNTIL IT IS MEASURED</T>
-            <T x={G.x0 + 18} y={cy1 - 18} size={10.5} fill={C.ink2}>LOOK FOR: BLACK LINE CLIMBING</T>
-            <T x={G.x0 + 18} y={cy1} size={10.5} fill={C.mute}>ABOVE THE &apos;SAME AS LAST YEAR&apos; GUESS</T>
           </>}
-          <T x={mx(FIRST_CUT + LEAD) - 8} y={cy0 + 4} textAnchor="end" size={10} fill={C.mute}>100%</T>
-          <T x={mx(FIRST_CUT + LEAD) - 8} y={cy1 + 4} textAnchor="end" size={10} fill={C.mute}>0%</T>
+          <T x={xl} y={cy0 + 4} textAnchor="end" size={10} fill={C.mute}>{`${top}%`}</T>
+          <T x={xl} y={cy1 + 4} textAnchor="end" size={10} fill={C.mute}>0%</T>
+          {measured && dd[0] != null && bl[0] != null && stepT >= 0 && <>
+            <T x={xl} y={r2(yv(dd[0]) + 4)} textAnchor="end" size={ph ? 9 : 10.5} weight={500}>{ph ? "DRAWDOWN" : `DRAWDOWN ${dd[0].toFixed(1)}%`}</T>
+            <T x={xl} y={r2(yv(bl[0]) + 4)} textAnchor="end" size={ph ? 9 : 10.5} fill={C.ink2}>{ph ? "GUESS" : `REPEAT-BUYER GUESS ${bl[0].toFixed(1)}%`}</T>
+          </>}
           {monthly.map((m, i) => {
             const x = mx(FIRST_CUT + LEAD + i);
             const on = stepT >= 0 && i <= scored;
@@ -179,11 +185,15 @@ export function ProofLoop({ clock }: { clock: Clock }) {
               <g key={m.month}>
                 <rect x={r2(x + 4)} y={cy0} width={r2(mw - 8)} height={cy1 - cy0} fill={empty ? "url(#hatch-wait)" : "none"} stroke={on ? C.ink2 : C.ghost} strokeDasharray="4 3" opacity={on ? 1 : 0.5} />
                 <T x={r2(x + mw / 2)} y={cy1 + 16} textAnchor="middle" size={ph ? 9 : 10.5} fill={on ? C.ink : C.mute}>{MONTHS[FIRST_CUT + LEAD + i]}</T>
+                {measured && i === STEPS - 1 && <T x={r2(x + mw / 2)} y={cy1 + 29} textAnchor="middle" size={9} fill={C.mute}>PARTIAL</T>}
               </g>
             );
           })}
           {line(bl) && <polyline points={line(bl)} fill="none" stroke={C.ghost} strokeWidth={2} />}
           {line(dd) && <polyline points={line(dd)} fill="none" stroke={C.ink} strokeWidth={2.5} />}
+          {[bl, dd].map((vals, j) => vals.map((v, i) => (v == null || stepT < 0 || i > scored ? null : (
+            <circle key={`${j}-${i}`} cx={r2(mx(FIRST_CUT + LEAD + i) + mw / 2)} cy={r2(yv(v))} r={j ? 3.5 : 3} fill={j ? C.ink : C.ghost} />
+          ))))}
         </g>
       </g>
     </Stage>

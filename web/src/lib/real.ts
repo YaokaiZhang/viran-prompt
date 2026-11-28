@@ -1,0 +1,135 @@
+/**
+ * Helpers for the REAL data (src/data/real): labels, dates, money, and the expected-€ model.
+ * Every assumption of the expected-€ model lives in ASSUMPTIONS, in plain words, and is shown in the drawer.
+ */
+import { REAL_ALERTS, REAL_META, type Alert, type RuleKey } from "@/data/real";
+import { eur } from "@/lib/motion";
+
+/* ---------------- rules ---------------- */
+export const RULE_SHORT: Record<RuleKey, string> = {
+  PIN: "Planned",
+  RELAUNCH: "Relaunch",
+  EXPIRY: "Expiring",
+  CADENCE: "Regular",
+  NEIGHBOUR: "Neighbours",
+};
+export const RULE_TIP: Record<RuleKey, string> = {
+  PIN: "The buyer announced a planned purchase and has not tendered it yet.",
+  RELAUNCH: "The buyer cancelled a tender and has not relaunched it yet.",
+  EXPIRY: "A current contract runs out soon; buyers re-tender before the end.",
+  CADENCE: "The buyer tenders this category on a regular rhythm; the next one is due.",
+  NEIGHBOUR: "A nearby buyer bought this for the first time. Switched off: it did worse than the simple guess.",
+};
+export const RULE_NAME = Object.fromEntries(REAL_META.rules.map((r) => [r.key, r.name])) as Record<RuleKey, string>;
+export const ACTIVE_RULES = REAL_META.rules.filter((r) => r.on).map((r) => r.key);
+
+/* ---------------- places ---------------- */
+const COUNTRY: Record<string, string> = {
+  AT: "Austria", BG: "Bulgaria", CZ: "Czechia", DE: "Germany", DK: "Denmark", EE: "Estonia", EL: "Greece", ES: "Spain",
+  FI: "Finland", FR: "France", HU: "Hungary", IE: "Ireland", INTL: "EU institution", IS: "Iceland", IT: "Italy",
+  LT: "Lithuania", LU: "Luxembourg", LV: "Latvia", NL: "Netherlands", NO: "Norway", PL: "Poland", PT: "Portugal",
+  RO: "Romania", SE: "Sweden", SI: "Slovenia", SK: "Slovakia", HR: "Croatia", BE: "Belgium", CY: "Cyprus", MT: "Malta",
+};
+export const countryName = (c: string) => COUNTRY[c] ?? c;
+
+/* ---------------- dates ---------------- */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The month the data ends in (data published up to 26 Nov 2026). */
+export const NOW_MONTH = "2026-11";
+export const monthIndex = (ym: string) => { const [y, m] = ym.split("-").map(Number); return y * 12 + (m - 1); };
+export const monthsBetween = (a: string, b: string) => monthIndex(b.slice(0, 7)) - monthIndex(a.slice(0, 7));
+/** "2027-05" -> "May 2027" */
+export const fmtMonth = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${MON[m - 1]} ${y}`; };
+/** "2026-06-08" -> "8 Jun 2026" */
+export const fmtDate = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return `${dd} ${MON[m - 1]} ${y}`; };
+/** "Dec 2026 – May 2027", or "Mar – Jul 2027" within one year. */
+export function fmtWindow(w: { from: string; to: string }) {
+  if (w.from === w.to) return fmtMonth(w.from);
+  return w.from.slice(0, 4) === w.to.slice(0, 4) ? `${MON[Number(w.from.slice(5)) - 1]} – ${fmtMonth(w.to)}` : `${fmtMonth(w.from)} – ${fmtMonth(w.to)}`;
+}
+/** Compact, for table cells: "DEC 26–MAY 27". */
+export function fmtWindowShort(w: { from: string; to: string }) {
+  const s = (ym: string) => `${MON[Number(ym.slice(5)) - 1].toUpperCase()} ${ym.slice(2, 4)}`;
+  return w.from === w.to ? s(w.from) : `${s(w.from)}–${s(w.to)}`;
+}
+export const windowMonths = (w: { from: string; to: string }) => monthsBetween(w.from, w.to) + 1;
+
+/* ---------------- money ---------------- */
+/**
+ * Rough rates (units per €1), only to rank alerts in one currency. Not live rates.
+ */
+export const FX_PER_EUR: Record<string, number> = {
+  EUR: 1, NOK: 11.7, SEK: 11.2, DKK: 7.46, ISK: 150, PLN: 4.3, CZK: 25, HUF: 400, RON: 5, BGN: 1.96, USD: 1.08, GBP: 0.85, CHF: 0.94,
+};
+export const toEur = (v: number | null, cur: string | null) => (v === null || !cur || !FX_PER_EUR[cur] ? null : v / FX_PER_EUR[cur]);
+/** Value as published: "€2.4M" or "NOK 24M". */
+export function fmtMoney(v: number | null, cur: string | null) {
+  if (v === null) return "—";
+  const s = v >= 1e9 ? `${(v / 1e9).toFixed(v >= 1e10 ? 0 : 1)}B` : eur(v).replace("€", "");
+  return !cur || cur === "EUR" ? `€${s}` : `${cur} ${s}`;
+}
+
+/* ---------------- expected € ---------------- */
+const KNOWN_BIDS = REAL_ALERTS.alerts.map((a) => a.last_award_bids).filter((b): b is number => b !== null).sort((a, b) => a - b);
+/** Typical number of bids where the buyer published one (median over the alerts). */
+export const TYPICAL_BIDS = KNOWN_BIDS.length ? KNOWN_BIDS[Math.floor((KNOWN_BIDS.length - 1) / 2)] : 2;
+export const MARGIN = 0.1;
+export const BID_COST = 10_000;
+export const VALUE_CAP = 50_000_000;
+
+/** The whole model in plain words. Shown once, in the drawer. */
+export const ASSUMPTIONS: string[] = [
+  "Chance in window: the monthly chance, repeated for each month of the window (we treat months as independent, which is generous).",
+  `Win chance: you are one more bidder with even odds, so 1 ÷ (last award's bids + 1). Bids not published: we use ${TYPICAL_BIDS}, the typical count.`,
+  `Value: the last value the buyer published for this kind of purchase, counted up to ${eur(VALUE_CAP, 0)}. Bigger figures are usually multi-year ceilings.`,
+  "Other currencies: converted at rough rates, only to rank.",
+  `Your margin: ${Math.round(MARGIN * 100)}%. Cost of one bid: ${eur(BID_COST)}. Both assumed; yours may differ.`,
+];
+
+export type Scored = Alert & {
+  months: number;
+  pWindow: number;
+  pWin: number;
+  bidsUsed: number;
+  bidsKnown: boolean;
+  valueEur: number | null;
+  valueUsed: number | null;
+  capped: boolean;
+  converted: boolean;
+  ev: number | null;
+  lead: number; // months from now to the start of the window
+};
+
+export function score(a: Alert): Scored {
+  const months = windowMonths(a.window);
+  const pWindow = 1 - (1 - a.probability) ** months;
+  const bidsKnown = a.last_award_bids !== null;
+  const bidsUsed = a.last_award_bids ?? TYPICAL_BIDS;
+  const pWin = 1 / (bidsUsed + 1);
+  const valueEur = toEur(a.value, a.currency);
+  const valueUsed = valueEur === null ? null : Math.min(valueEur, VALUE_CAP);
+  const ev = valueUsed === null ? null : Math.round(pWindow * pWin * valueUsed * MARGIN - BID_COST);
+  return {
+    ...a, months, pWindow, pWin, bidsUsed, bidsKnown, valueEur, valueUsed,
+    capped: valueEur !== null && valueEur > VALUE_CAP,
+    converted: !!a.currency && a.currency !== "EUR",
+    ev,
+    lead: Math.max(0, monthsBetween(NOW_MONTH, a.window.from)),
+  };
+}
+
+export const SCORED: Scored[] = REAL_ALERTS.alerts.map(score);
+export const STOPS = REAL_ALERTS.stops;
+
+/** A notice ref like "ted:FI:49229-2026" -> "TED 49229-2026"; long ids are left out: "Hilma". */
+const SOURCE: Record<string, string> = {
+  ted: "TED", hilma: "Hilma", doffin: "Doffin", boamp: "BOAMP", base_pt: "BASE", eu_ft: "EU Funding & Tenders", mercell: "Mercell",
+  iub: "IUB", enarocanje: "e-JN", etenders_ie: "eTenders", tenderned: "TenderNed", nen: "NEN", bkms: "Vergabe", ekr: "EKR", uvo: "ÚVO",
+  usp_at: "USP", eu_supply: "EU-Supply", epps_lt: "CVP IS", platformazakupowa: "Platforma Zakupowa", deutschebahn: "Deutsche Bahn",
+  pvl: "PVL", ezamowienia: "e-Zamówienia", rhr: "Riigihanked", start_toscana: "START Toscana",
+};
+export function sourceName(ref: string) {
+  const [src, , id] = ref.split(":");
+  const name = SOURCE[src] ?? src.toUpperCase();
+  return src === "ted" || src === "boamp" || src === "doffin" ? `${name} ${id}` : name;
+}

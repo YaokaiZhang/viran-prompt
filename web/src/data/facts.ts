@@ -1,6 +1,6 @@
 /**
  * The only real facts shown anywhere in Drawdown (from the product brief).
- * Everything else lives in sim.ts and is simulated.
+ * Real dataset outputs live in data/real and backtest.json; simulated illustrations live in sim.ts.
  */
 export const FACTS = {
   rrf: { targetsDue: "31 Aug 2026", paymentsDue: "31 Dec 2026", paymentsDueDots: "31.12.2026" },

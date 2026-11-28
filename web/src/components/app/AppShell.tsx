@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { SimulatedBadge } from "@/components/shared/bits";
+import { RealBadge, SimulatedBadge } from "@/components/shared/bits";
 import { VesselGlyph } from "@/components/shared/Vessel";
 
 const NAV = [
   { href: "/app", match: "/app", label: "Bid book", icon: "vessel" },
-  { href: "/ledger/fr-n-0412", match: "/ledger", label: "Buyer funds", icon: "sheet" },
+  { href: "/ledger", match: "/ledger", label: "Buyers", icon: "sheet" },
   { href: "/cliff", match: "/cliff", label: "EU deadline", icon: "edge" },
   { href: "/proof", match: "/proof", label: "Proof", icon: "seal" },
 ] as const;
@@ -24,7 +24,7 @@ function TabIcon({ k }: { k: (typeof NAV)[number]["icon"] }) {
   );
 }
 
-/** App chrome (5.0): 56px top bar with the screen's single SIMULATED label; phone gets a 4-tab bottom bar. */
+/** App chrome (5.0): 56px top bar with the screen's single data label (real / simulated); phone gets a 4-tab bottom bar. */
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
   const [depth, setDepth] = useState(0.92);
@@ -63,9 +63,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          {path === "/ledger/tallinn"
-            ? <span className="t-meta inline-flex h-6 items-center border border-ink px-2 text-ink">Real case</span>
-            : <SimulatedBadge />}
+          {path.startsWith("/cliff")
+            ? <SimulatedBadge />
+            : path === "/ledger/tallinn"
+              ? <span className="t-meta inline-flex h-6 items-center border border-ink px-2 text-ink">Real case</span>
+              : <RealBadge />}
         </div>
       </header>
       <main id="main">{children}</main>

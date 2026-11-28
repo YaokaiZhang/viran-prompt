@@ -6,7 +6,12 @@ import { Vessel } from "./Vessel";
 
 /** The once-per-screen label. */
 export function SimulatedBadge({ className = "" }: { className?: string }) {
-  return <span title="Simulated data: buyers, funds and numbers are made up until the real backend is connected." className={`t-meta inline-flex h-6 items-center border border-ink px-2 text-ink ${className}`}>Simulated data</span>;
+  return <span title="Simulated data: an illustration; buyers and numbers are made up." className={`t-meta inline-flex h-6 items-center border border-ink px-2 text-ink ${className}`}>Simulated data</span>;
+}
+
+/** Label for screens built from the real dataset. */
+export function RealBadge({ className = "" }: { className?: string }) {
+  return <span title="Real public notices from Viran's dataset (published up to 26 Nov 2026). Forecasts are Drawdown's." className={`t-meta inline-flex h-6 items-center gap-1.5 border border-flow px-2 text-flow ${className}`}><span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-flow-bright" />Real data</span>;
 }
 
 /** Rolling digits (--dur-count). Non-digits are static. Starts from zeros on mount. */

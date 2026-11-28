@@ -1,19 +1,24 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ALERTS, STOPS, SIGNALS, type SignalKey, type Alert } from "@/data/sim";
+import type { RuleKey } from "@/data/real";
 import { PageHeader } from "./AppShell";
 import { HorizonStrip } from "./HorizonStrip";
 import { BidHeader, BidRow, StopRow } from "./Rows";
 import { AlertDrawer } from "./AlertDrawer";
 import { usePresence, useFlip } from "./useFlip";
-import { SignalChip, FlowIcon } from "@/components/shared/Signal";
-import { Legend, Term } from "@/components/shared/Term";
+import { FlowIcon } from "@/components/shared/Signal";
+import { RuleChip } from "@/components/shared/Rule";
+import { Term } from "@/components/shared/Term";
 import { EmptyState, Odometer } from "@/components/shared/bits";
 import { eur } from "@/lib/motion";
+import { ACTIVE_RULES, countryName, fmtMonth, monthIndex, RULE_SHORT, SCORED as ALERTS, STOPS, type Scored } from "@/lib/real";
 
 type Sort = "ev" | "lead" | "p";
 const COUNTRIES = Array.from(new Set([...ALERTS, ...STOPS].map((a) => a.country))).sort();
-const CATEGORIES = Array.from(new Set(ALERTS.map((a) => a.category))).sort();
+const CATEGORIES = Array.from(new Set(ALERTS.map((a) => a.cpv_label))).sort();
+const RULES = ACTIVE_RULES.filter((k) => ALERTS.some((a) => a.rules.includes(k)));
+/** null expected € (no value published) sorts last, then by chance. */
+const byEv = (a: Scored, b: Scored) => (b.ev ?? -Infinity) - (a.ev ?? -Infinity) || b.pWindow - a.pWindow;
 
 function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
@@ -29,27 +34,30 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 
 /** /app — the Bid book (5.1). */
 export function BidBook() {
-  const [signal, setSignal] = useState<SignalKey | null>(null);
+  const [signal, setSignal] = useState<RuleKey | null>(null);
+  const [month, setMonth] = useState<string | null>(null);
   const [country, setCountry] = useState("ALL");
   const [category, setCategory] = useState("ALL");
   const [sort, setSort] = useState<Sort>("ev");
   const [hovered, setHovered] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  // deep link: /app?alert=fr-n-0412 (buyer slug) or ?alert=a01 opens that alert's drawer
+  // deep link: /app?alert=A001 (alert id) or ?alert=fi-abaf1563 (buyer slug) opens that alert's drawer
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("alert");
     if (!q) return;
-    const hit = ALERTS.find((a) => a.id === q || a.slug === q.toLowerCase());
+    const hit = ALERTS.find((a) => a.id === q.toUpperCase() || a.buyer_slug === q.toLowerCase());
     if (hit) setOpenId(hit.id);
   }, []);
   const opener = useRef<HTMLElement | null>(null);
 
   const positives = useMemo(() => {
-    const f = ALERTS.filter((a) => (!signal || a.signals.includes(signal)) && (country === "ALL" || a.country === country) && (category === "ALL" || a.category === category));
-    const by: Record<Sort, (a: Alert, b: Alert) => number> = { ev: (a, b) => b.ev - a.ev, lead: (a, b) => a.lead - b.lead, p: (a, b) => b.pTender - a.pTender };
+    const mi = month ? monthIndex(month) : null;
+    const f = ALERTS.filter((a) => (!signal || a.rules.includes(signal)) && (country === "ALL" || a.country === country) && (category === "ALL" || a.cpv_label === category)
+      && (mi === null || (monthIndex(a.window.from) <= mi && mi <= monthIndex(a.window.to))));
+    const by: Record<Sort, (a: Scored, b: Scored) => number> = { ev: byEv, lead: (a, b) => a.lead - b.lead || byEv(a, b), p: (a, b) => b.pWindow - a.pWindow };
     return f.sort(by[sort]);
-  }, [signal, country, category, sort]);
-  const stops = useMemo(() => STOPS.filter((s) => (!signal || s.signals.includes(signal)) && (country === "ALL" || s.country === country)), [signal, country]);
+  }, [signal, country, category, sort, month]);
+  const stops = useMemo(() => STOPS.filter((s) => (country === "ALL" || s.country === country) && (category === "ALL" || s.cpv_label === category)), [country, category]);
 
   const list = usePresence(positives, (a) => a.id);
   const listRef = useRef<HTMLDivElement>(null);
@@ -65,9 +73,9 @@ export function BidBook() {
   // ranks are frozen for rows on their way out
   const rankMemo = useRef(new Map<string, number>());
 
-  const total = positives.reduce((s, a) => s + a.ev, 0);
+  const total = positives.reduce((s, a) => s + Math.max(0, a.ev ?? 0), 0);
   const open = (id: string, el: Element) => { opener.current = el as HTMLElement; setOpenId(id); };
-  const clear = () => { setSignal(null); setCountry("ALL"); setCategory("ALL"); };
+  const clear = () => { setSignal(null); setCountry("ALL"); setCategory("ALL"); setMonth(null); };
   const openAlert = ALERTS.find((a) => a.id === openId) ?? null;
   const ranks = new Map(rankMemo.current);
   positives.forEach((a, i) => ranks.set(a.id, i + 1));
@@ -76,15 +84,15 @@ export function BidBook() {
   return (
     <>
       <PageHeader
-        kicker="For suppliers · Tenders before they are published, ranked by € you can expect to win"
+        kicker="For suppliers · Calls before they are published · real buyers, from Dec 2026"
         title="Bid book"
         right={
           <div className="flex items-end gap-6 md:gap-10">
             <div>
-              <p className="t-meta text-ink-2"><Term k="EXPECTED €">You can expect to win</Term></p>
+              <p className="t-meta text-ink-2"><Term k="Sum of the expected € of the alerts shown (positive ones only). Open an alert to see how it is counted.">You can expect to win</Term></p>
               <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
             </div>
-            <div><p className="t-meta text-ink-2">Worth bidding</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
+            <div><p className="t-meta text-ink-2">Alerts</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
             <div><p className="t-meta text-ink-2">Don&apos;t bid</p><p className="t-fig mt-2 text-stop"><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p></div>
           </div>
         }
@@ -92,23 +100,27 @@ export function BidBook() {
 
       <section aria-label="Horizon" className="border-t border-ink">
         <div className="page py-4 md:py-6">
-          <HorizonStrip alerts={positives} stops={stops} hovered={hovered} onHover={setHovered} onOpen={open} />
+          <div className="mb-1 flex items-baseline justify-between gap-4">
+            <h2 className="t-label text-ink-2">Calls expected per month</h2>
+            {month
+              ? <button type="button" onClick={() => setMonth(null)} className="tap t-meta text-flow underline underline-offset-4">Showing {fmtMonth(month)} · clear</button>
+              : <span className="t-meta text-mute">Click a month to filter</span>}
+          </div>
+          <HorizonStrip alerts={positives} hovered={hovered} month={month} onMonth={setMonth} />
         </div>
       </section>
 
       <div className="border-t border-ink">
         <div className="page flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="lg:hidden"><Legend align="left" /></div>
-          <div className="scroll-x -mx-4 flex gap-2 px-4 py-2 md:mx-0 md:px-0" role="group" aria-label="Filter by signal">
-            <SignalChip label="All" active={!signal} onClick={() => setSignal(null)} />
-            {SIGNALS.map((s) => <SignalChip key={s.key} k={s.key} label={s.label} active={signal === s.key} onClick={() => setSignal(signal === s.key ? null : s.key)} />)}
+          <div className="scroll-x -mx-4 flex gap-2 px-4 py-2 md:mx-0 md:px-0" role="group" aria-label="Filter by reason">
+            <RuleChip label="All" active={!signal} onClick={() => setSignal(null)} />
+            {RULES.map((k) => <RuleChip key={k} k={k} label={RULE_SHORT[k]} active={signal === k} onClick={() => setSignal(signal === k ? null : k)} />)}
           </div>
           <div className="scroll-x -mx-4 flex items-center gap-6 px-4 md:mx-0 md:px-0">
-            <Select label="Country" value={country} onChange={setCountry} options={[["ALL", "All"], ...COUNTRIES.map((c) => [c, c] as [string, string])]} />
+            <Select label="Country" value={country} onChange={setCountry} options={[["ALL", "All"], ...COUNTRIES.map((c) => [c, countryName(c)] as [string, string])]} />
             <Select label="Category" value={category} onChange={setCategory} options={[["ALL", "All"], ...CATEGORIES.map((c) => [c, c] as [string, string])]} />
             <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "Expected €"], ["lead", "Soonest"], ["p", "Chance"]]} />
           </div>
-          <div className="max-lg:hidden"><Legend /></div>
         </div>
       </div>
 
@@ -116,7 +128,7 @@ export function BidBook() {
         <section aria-label="Ranked opportunities" className="xl:col-span-8">
           <BidHeader />
           {positives.length === 0 && list.every((e) => e.leaving) ? (
-            <EmptyState line="No money moving here." linkLabel="Clear filters" onClick={clear} />
+            <EmptyState line="No alerts here." linkLabel="Clear filters" onClick={clear} />
           ) : (
             <div ref={listRef} style={{ minHeight: minH }}>
               {list.map(({ item: a, leaving, entering }) => (
@@ -129,11 +141,11 @@ export function BidBook() {
         </section>
         <section aria-labelledby="stop-title" className="xl:col-span-4">
           <div className="flex h-9 items-center justify-between border-b border-stop">
-            <h2 id="stop-title" className="t-label text-stop">⊘ Stop bidding here · {stops.length}</h2>
-            <span className="t-meta text-stop"><Term k="EXPECTED LOSS" align="right">Expected loss</Term></span>
+            <h2 id="stop-title" className="t-label text-stop">⊘ Don&apos;t bid here · {stops.length}</h2>
+            <span className="t-meta text-stop"><Term k="Every award here with a published bid count drew a single bid: expect a tender shaped for the usual winner." align="right">Why?</Term></span>
           </div>
           {stops.length === 0 ? (
-            <p className="t-label py-8 text-ink-2">No stop alerts.</p>
+            <p className="t-label py-8 text-ink-2">None for this filter.</p>
           ) : (
             <ul className="mt-3 flex flex-col">
               {stops.map((s) => <li key={s.id}><StopRow s={s} /></li>)}

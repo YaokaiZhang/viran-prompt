@@ -7,15 +7,15 @@ import { Opening, CliffBars, LoanToTenders, CapGauge, CopyCascade, BookSort } fr
 import { ElectionClock, ProofLoop, Timed } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { FACTS } from "@/data/facts";
-import { ALERTS, STOPS } from "@/data/sim";
+import { REAL_ALERTS } from "@/data/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
 
 const LINKS = [
-  { href: "/ledger/fr-n-0412", title: "Buyer funds", meta: "One buyer's money, fund by fund" },
-  { href: "/cliff", title: "EU deadline", meta: "The 31 Dec 2026 cliff, country by country" },
-  { href: "/proof", title: "Proof", meta: "How the forecasts will be scored" },
+  { href: `/ledger/${REAL_ALERTS.alerts[0].buyer_slug}`, title: "A buyer", meta: "Real notices, and the next call we expect" },
+  { href: "/cliff", title: "EU deadline", meta: "The 31 Dec 2026 cliff · an illustration" },
+  { href: "/proof", title: "Proof", meta: "Tested on the past: what worked, what didn't" },
 ];
 const CHAPTERS = ["The problem", "EU deadline", "Bank loans", "Spending limits", "New councils", "Neighbours", "The bid book", "Proof"];
 
@@ -109,7 +109,8 @@ export function Story() {
         note="Simulated alerts"
         visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
       <Chapter id="ch-8" index={8} kicker="Proof" title={"Self\u2011improving.\nTested on\nthe past."}
-        sentence="We replay the past a month at a time. Drawdown only sees data up to a cut-off, its forecasts are checked against what really happened, and it learns from its misses before the next month."
+        sentence="We replayed Jun–Nov 2026 a month at a time. Drawdown saw only notices from before each cut-off and re-weighted its rules from its misses. Its flags came true twice as often as a repeat-buyer guess; the guess still caught more calls."
+        note="Real results"
         visual={(c) => <ProofLoop clock={c} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
@@ -121,7 +122,7 @@ export function Story() {
               <span className="t-display transition-transform duration-[240ms] ease-[var(--ease-out)] group-hover:translate-x-3">Open the bid book</span>
               <span aria-hidden="true" className="t-display transition-transform duration-[240ms] group-hover:translate-x-2">→</span>
             </span>
-            <span className="t-lead text-paper/80">{ALERTS.length} tenders worth bidding on and {STOPS.length} places to stop bidding, ranked by the € you can expect to win.</span>
+            <span className="t-lead text-paper/80">{REAL_ALERTS.alerts.length} alerts on real buyers and {REAL_ALERTS.stops.length} places not to bid, ranked by the € you can expect to win.</span>
           </span>
         </Link>
         <ul className="page grid md:grid-cols-3">
@@ -135,7 +136,7 @@ export function Story() {
           ))}
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
-          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · All buyers and numbers simulated unless marked real</p>
+          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Bid book, buyers and proof: real public notices · Story visuals: illustrations</p>
           <p className="t-meta text-ink-2">Real facts used: EU recovery fund deadlines · Tallinn&apos;s €100M bank loan · 2021 EU court ruling on contract limits · French municipal elections · Viran&apos;s dataset</p>
         </footer>
       </section>

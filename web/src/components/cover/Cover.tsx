@@ -129,7 +129,7 @@ export function Cover() {
         {reduced ? "A buyer's fund of public money" : phase === "EMPTY" ? "⊘ Fund empty: no more tenders here" : phase === "FILLING" ? "A buyer receives public money ···" : "The money leaves as tenders ···"}
       </p>
       <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">EU public tenders · {FACTS.viran.countries} countries</p>
-      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Simulated data · {FACTS.viran.tenders.toLocaleString("en-US")} real tenders indexed</p>
+      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Illustration · {FACTS.viran.tenders.toLocaleString("en-US")} real tenders indexed</p>
 
       {/* headline */}
       <div className="pointer-events-none absolute top-[12svh] left-4 right-4 md:top-[20svh] md:left-12">
