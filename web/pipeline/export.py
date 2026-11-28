@@ -410,7 +410,7 @@ def _reason_evidence(ctx, reasons, limit=4):
 
 def _pair_value(lk, k, C):
     c = lk._get(lk.c, k, C)
-    c = c[pd.to_numeric(c["value"], errors="coerce") > 0].sort_values("d").tail(3)
+    c = c[pd.to_numeric(c["value"], errors="coerce") >= 1000].sort_values("d").tail(3)  # 1 EUR etc. are placeholders
     if not len(c):
         return None, None
     cur = c["currency"].fillna("EUR").mode().iloc[0]
@@ -458,7 +458,7 @@ def build_model_alerts(ctx, P, lk, rows, models1, models3, C, fires_now, n_likel
         f = f[(f["ws"] < w1 + pd.DateOffset(months=1)) & (f["we"] >= w0)]
         rules = sorted(set(f["rule"]) - {"NEIGHBOUR"}, key=RULE_KEYS.index)
         value, cur = _pair_value(lk, k, C)
-        ev = _reason_evidence(ctx, reasons)
+        ev = _reason_evidence(ctx, reasons, limit=3)
         la = ctx.last_award(r.bkey, r.dv, C)
         if la:
             bid_txt = f"{la['bids']} bid(s)" if la["bids"] is not None else "bid count not published"

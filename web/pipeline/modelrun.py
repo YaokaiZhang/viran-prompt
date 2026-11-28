@@ -184,7 +184,7 @@ def run(n, data_dir):
     print(f"  {len(cases)} cases ({time.time() - t0:.0f}s)", flush=True)
 
     horizon = [(C_prod + pd.DateOffset(months=L)).strftime("%Y-%m") for L in PROD_LEADS]
-    mk = pr.market(P, label_end, horizon)
+    mk = pr.market(P, train_end, horizon)  # complete months only
 
     m3 = models1[pr.LEAD]
     model_json = {

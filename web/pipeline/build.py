@@ -222,7 +222,7 @@ def main():
         buyers = ex.build_buyers(ctx, alerts, stops, cases)
     else:
         alerts, cases = M["alerts"], M["cases"]
-        buyers = ex.build_buyers(M["ctx"], alerts, stops, cases, max_notices=16)
+        buyers = ex.build_buyers(M["ctx"], alerts, stops, cases, max_notices=12)
         write(MODEL, M["model"])
 
     if M is not None:
