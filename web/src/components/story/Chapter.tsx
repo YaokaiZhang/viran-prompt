@@ -21,7 +21,6 @@ export function Chapter({
   gate,
   link,
   tag,
-  legend,
   three = false,
   visual,
 }: {
@@ -37,8 +36,6 @@ export function Chapter({
   link?: { href: string; label: string };
   /** Small secondary reference (a legal / ID tag) under the sentence. */
   tag?: string;
-  /** One-line key for the visual, shown under it. */
-  legend?: ReactNode;
   /** Visual draws into the shared WebGL canvas. */
   three?: boolean;
   visual: (c: Clock) => ReactNode;
@@ -107,11 +104,8 @@ export function Chapter({
           <div className="relative min-h-0 w-full flex-1 lg:h-[72svh] lg:flex-none">
             <PhoneCtx.Provider value={phone}>{visual({ active, t0: clock.t0, phone })}</PhoneCtx.Provider>
           </div>
-          {(legend || note) && (
-            <div className="relative z-[3] flex items-start justify-between gap-6 border-t border-line pt-3 max-lg:hidden">
-              <p className="t-meta flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-2">{legend}</p>
-              {note && <p className="t-meta shrink-0 text-ink-2">{note}</p>}
-            </div>
+          {note && (
+            <p className="t-meta relative z-[3] pt-3 text-right text-ink-2 max-lg:hidden">{note}</p>
           )}
         </div>
         {note && (

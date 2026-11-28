@@ -19,18 +19,6 @@ const LINKS = [
 ];
 const CHAPTERS = ["The problem", "EU deadline", "Bank loans", "Spending limits", "New councils", "Neighbours", "The bid book", "Proof"];
 
-/** Legend swatch: a tiny square, or a hatch / dot / sheet glyph. */
-function Sw({ k }: { k: "grey" | "green" | "black" | "stop" | "coin" | "sheet" | "band" | "line" }) {
-  if (k === "sheet") return <svg width="10" height="13" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="12" fill="#fff" stroke="#0A0A0A" /><rect x="0.5" y="0.5" width="9" height="3" fill="#0A0A0A" /></svg>;
-  if (k === "coin") return <svg width="14" height="10" aria-hidden="true"><ellipse cx="7" cy="6" rx="6" ry="3.4" fill="#d9dbdd" stroke="#6b6f72" /><ellipse cx="7" cy="4.2" rx="6" ry="3.2" fill="#f2f3f4" stroke="#6b6f72" /></svg>;
-  if (k === "line") return <span aria-hidden="true" className="inline-block h-px w-4 bg-ink" />;
-  const cls = { grey: "bg-[#c9cbcd]", green: "bg-flow-bright", black: "bg-[#2b2d2f]", stop: "hatch-stop border border-stop", band: "bg-flow-wash border border-flow-bright" }[k];
-  return <span aria-hidden="true" className={`inline-block size-3 ${cls}`} />;
-}
-function L({ k, children }: { k: Parameters<typeof Sw>[0]["k"]; children: React.ReactNode }) {
-  return <span className="inline-flex items-center gap-1.5"><Sw k={k} />{children}</span>;
-}
-
 /** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story() {
   const gl = useWebGL();
@@ -74,7 +62,6 @@ export function Story() {
       <Chapter id="ch-1" index={1} gate three kicker="The problem" title={"Suppliers arrive\ntoo late."}
         sentence="They find a tender the day it is published, with 35 days to answer. The money behind it started moving 9 months earlier."
         note="Simulated fund"
-        legend={<><L k="coin">Coins = a buyer&apos;s public money</L><L k="sheet">Sheet = the published tender</L><L k="line">Line = time</L></>}
         visual={(c) => (
           <Visual3D scene="opening" {...c} label="A fund of public money drains into tenders months before the notice is published; suppliers usually arrive on publication day."
             pins={[{ text: "Money starts moving · 9 months before", tone: "flow", side: "down" }, { text: "Published · 35 days to answer", side: "up" }]}
@@ -83,7 +70,6 @@ export function Story() {
       <Chapter id="ch-2" index={2} three kicker="Signal 1 · EU deadline" title={"Surge,\nthen cliff."}
         sentence={`The EU's post-COVID recovery fund must be paid out by ${FACTS.rrf.paymentsDue}. Countries behind on spending rush to tender, then stop.`}
         note="Simulated volumes"
-        legend={<><span>Stack = one country, one month</span><L k="grey">Normal month</L><L k="green">Deadline rush</L><L k="stop">No EU money left</L></>}
         visual={(c) => (
           <Visual3D scene="cliff" {...c} label="Coin stacks per country and month grow toward August 2026, stay high to 31 December, then drop to red hatched zero."
             pins={[{ text: `${FACTS.rrf.targetsDue} · targets due`, side: "down" }, { text: `${FACTS.rrf.paymentsDue} · money stops`, tone: "stop", side: "right" }]}
@@ -93,7 +79,6 @@ export function Story() {
         sentence="The European Investment Bank, the EU's bank, publishes every public loan. Once it is signed, the borrower tenders the works 6-24 months later."
         link={{ href: "/ledger/tallinn", label: "Real case: Tallinn ↗" }}
         note="Real loan · illustrative timing"
-        legend={<><L k="coin">Coins = the loan</L><L k="sheet">Sheets = tenders it pays for</L><L k="band">When they are expected</L></>}
         visual={(c) => (
           <Visual3D scene="loan" {...c} label="A European Investment Bank loan pours into Tallinn's fund; tenders emerge 6 to 24 months later."
             pins={[{ text: <>Real: Tallinn · {FACTS.eib.amountLabel} bank loan · signed {FACTS.eib.signed}</>, side: "right", phoneSide: "up" }, { text: "Tenders · 6–24 months later", tone: "flow", side: "down" }]}
@@ -103,7 +88,6 @@ export function Story() {
         sentence="Every multi-year contract must state a spending limit. Once it is used up, the buyer must re-tender, months before the end date."
         tag={`EU court ruling ${FACTS.c2320.case} · ${FACTS.c2320.judgment}`}
         note="Simulated contract"
-        legend={<><span>Tile = one month of the contract</span><L k="black">Month paid</L><L k="stop">Months that will never be used</L></>}
         visual={(c) => (
           <Visual3D scene="cap" {...c} label="A contract's money runs out at month 15 of a 24-month calendar: the re-tender comes 9 months early."
             pins={[{ text: "⊘ Limit used up", tone: "stop", side: "left" }, { text: "Contract end date", side: "up" }, { text: "Re-tender · 9 months early", tone: "flow", side: "up" }]}
@@ -111,12 +95,10 @@ export function Story() {
         )} />
       <Chapter id="ch-5" index={5} kicker="Signal 4 · Election clock" title={"New council,\nnew tenders."}
         sentence={`After France's municipal elections (${FACTS.frenchElections.rounds}), new councils buy in a set order: studies first, then their investment plan.`}
-        legend={<><L k="sheet">Sheet = a tender</L><span>Box height = how much they buy</span></>}
         visual={(c) => <ElectionClock clock={c} />} />
       <Chapter id="ch-6" index={6} three kicker="Signal 5 · Buyers copy buyers" title={"Neighbours\nbuy next."}
         sentence="When one town buys something new and it works, its neighbours buy the same within 6-18 months, even if they never bought it before."
         note="Simulated towns"
-        legend={<><L k="coin">Stack = one town</L><L k="green">Has tendered it</L><L k="sheet">Its tender</L><span>Lines link neighbours</span></>}
         visual={(c) => (
           <Visual3D scene="cascade" {...c} label="A purchase spreads from a first town to its neighbours, wave by wave, each town publishing a similar tender."
             pins={[{ text: "First buyer", side: "down" }, { text: "+6 months", tone: "flow", side: "up" }, { text: "+18 months", tone: "flow", side: "up" }]}
@@ -125,12 +107,9 @@ export function Story() {
       <Chapter id="ch-7" index={7} kicker="Signal 6 · The bid book" title={"Ranked by\nwhat you win."}
         sentence="Every alert gets the € you can expect to win, after the odds and the cost of bidding. Some say: don't bid here."
         note="Simulated alerts"
-        legend={<><L k="green">€ you can expect to win</L><L k="stop">Expected loss: the money is gone</L></>}
         visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
       <Chapter id="ch-8" index={8} kicker="Proof" title={"Self\u2011improving.\nTested on\nthe past."}
         sentence="We replay the past a month at a time. Drawdown only sees data up to a cut-off, its forecasts are checked against what really happened, and it learns from its misses before the next month."
-        note="Results not in yet"
-        legend={<><L k="black">Data Drawdown has seen</L><L k="green">Month being scored</L><span>Hatched = hidden / not measured yet</span></>}
         visual={(c) => <ProofLoop clock={c} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
