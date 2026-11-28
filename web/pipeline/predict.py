@@ -530,22 +530,31 @@ def summarise(pr, tgt, budget_ok=True):
     return methods
 
 
-def ablation(rows, stats, tests):
-    """One fit on cut-offs closed before the first test month, scored on all test months."""
+def ablation(rows, stats, tests, block=5):
+    """Feature sets compared walk-forward: tests in blocks of `block` months, each block fitted on cut-offs closed
+    before its first month (refitting matters: contract-end data grows sharply once eForms arrive in late 2023)."""
     tgt = dict(zip(stats["C"], stats["tgt_pairs"]))
     L3 = rows[rows["lead"] == LEAD]
-    first = pd.Timestamp(tests[0])
-    tr = L3[(L3["C"] <= first - pd.DateOffset(months=4)) & (L3["y1"] >= 0)]
-    te = L3[L3["C"].isin([pd.Timestamp(c) for c in tests])]
+    tests = [pd.Timestamp(c) for c in tests]
     sets = [("counts", "Counts and recency only (8 features)", BASE_F),
             ("signals", "+ planned purchases, cancellations, contract ends, cadence (13)", BASE_F + SIG_F),
             ("seasonality", "+ same month in earlier years (all 17)", BASE_F + SIG_F + SEAS_F)]
-    out = []
+    preds = {k: [] for k, _, _ in sets}
+    tes, clim = [], []
+    for i in range(0, len(tests), block):
+        blk = tests[i:i + block]
+        tr = L3[(L3["C"] <= blk[0] - pd.DateOffset(months=4)) & (L3["y1"] >= 0)].sample(frac=1.0, random_state=0).iloc[:FIT_SAMPLE]
+        te = L3[L3["C"].isin(blk)]
+        tes.append(te)
+        clim.append(np.full(len(te), tr["y1"].mean()))
+        for key, _, fs in sets:
+            preds[key].append(predict(fit(tr, feats=fs, sample=None), te))
+    te = pd.concat(tes)
     spor = te["k36"].to_numpy() <= 3
-    for key, label, fs in sets:
-        m = fit(tr, feats=fs)
-        p = predict(m, te)
-        r = method_metrics(te, p, tgt, tr["y1"].mean())
+    out = []
+    for key, label, _ in sets:
+        p = np.concatenate(preds[key])
+        r = method_metrics(te, p, tgt, np.concatenate(clim))
         out.append({"key": key, "label": label, "ap": r["ap"], "ap_sporadic": seg_metrics(te, p, spor)["ap"], "p_at_100": r["p_at_100"]})
     return out
 
