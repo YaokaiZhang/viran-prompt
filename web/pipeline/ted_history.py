@@ -7,7 +7,7 @@ TED for each buyer's earlier notices so PIN / RELAUNCH / EXPIRY / CADENCE can se
 
 - One query per distinct (country, buyer name) of an EU/EEA country:
   buyer-name="<name>" AND buyer-country=<ISO3> AND publication-date>=20170101 AND publication-date<=20251130
-  TED matches the name as a phrase (so "Odense Kommune" also returns "Odense Kommune, By- og Kulturforvaltningen").
+  (newest first, so the MAX_PAGES cap drops the oldest notices). TED matches the name as a phrase (so "Odense Kommune" also returns "Odense Kommune, By- og Kulturforvaltningen").
   Rows are kept only when a TED buyer name equals the dataset name after load.norm_name (a trailing "(...)"
   on the TED name is ignored), so bkey means the same organisation as in the dataset.
 - Raw responses (minus the `links` block, which is derived from the publication number, and with notice
@@ -99,7 +99,7 @@ def _slim(n):
 def query_for(country, name):
     nm = re.sub(r'["\\]+', " ", name).strip()
     return (f'buyer-name="{nm}" AND buyer-country={ISO3[country]} '
-            f"AND publication-date>={DATE_FROM} AND publication-date<={DATE_TO}")
+            f"AND publication-date>={DATE_FROM} AND publication-date<={DATE_TO} SORT BY publication-date DESC")
 
 
 def cache_path(country, name):
