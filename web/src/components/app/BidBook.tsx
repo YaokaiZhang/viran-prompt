@@ -35,6 +35,13 @@ export function BidBook() {
   const [sort, setSort] = useState<Sort>("ev");
   const [hovered, setHovered] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // deep link: /app?alert=fr-n-0412 (buyer slug) or ?alert=a01 opens that alert's drawer
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("alert");
+    if (!q) return;
+    const hit = ALERTS.find((a) => a.id === q || a.slug === q.toLowerCase());
+    if (hit) setOpenId(hit.id);
+  }, []);
   const opener = useRef<HTMLElement | null>(null);
 
   const positives = useMemo(() => {

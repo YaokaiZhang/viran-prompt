@@ -133,6 +133,21 @@ function drawHatch(ctx: CanvasRenderingContext2D, S: number) {
   ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - S * 0.02, 0, Math.PI * 2); ctx.stroke();
 }
 
+function drawHatchDisc(ctx: CanvasRenderingContext2D, S: number) {
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = "#fbe9e5";
+  ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = PAL.stop;
+  ctx.lineWidth = S * 0.07;
+  for (let x = -S; x < 2 * S; x += S * 0.2) { ctx.beginPath(); ctx.moveTo(x, S); ctx.lineTo(x + S, 0); ctx.stroke(); }
+  ctx.restore();
+  ctx.strokeStyle = PAL.stop;
+  ctx.lineWidth = S * 0.07;
+  ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - S * 0.05, 0, Math.PI * 2); ctx.stroke();
+}
+
 function drawBlob(ctx: CanvasRenderingContext2D, S: number) {
   const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
   g.addColorStop(0, "rgba(0,0,0,0.55)");
@@ -184,6 +199,8 @@ function build() {
   // hatch disk (empty pot)
   const [hc, hctx] = canvas(512, 512); drawHatch(hctx, 512);
   const hatchMap = tex(hc);
+  const [hd, hdctx] = canvas(128, 128); drawHatchDisc(hdctx, 128);
+  const hatchDisc = tex(hd);
   const [hr, hrctx] = canvas(64, 64); drawHatchRect(hrctx, 64);
   const hatchRect = tex(hr);
   hatchRect.wrapS = hatchRect.wrapT = THREE.RepeatWrapping;
@@ -198,7 +215,7 @@ function build() {
   };
   if (typeof document !== "undefined" && document.fonts) document.fonts.ready.then(redraw).catch(() => {});
 
-  return { coinGeo, coinMats, sheetGeo, sheetMats, hatchMap, hatchRect, blobMap };
+  return { coinGeo, coinMats, sheetGeo, sheetMats, hatchMap, hatchRect, hatchDisc, blobMap };
 }
 
 export function kit() {
@@ -298,7 +315,7 @@ export function heap(seed = 7, R = 0.84, top = JAR.fillTop, max = 760, mix = { i
   const rr = Math.ceil(COIN_R / cell);
   while (items.length < max) {
     let best: [number, number, number] | null = null;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 10; k++) {
       const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       let h = 0;

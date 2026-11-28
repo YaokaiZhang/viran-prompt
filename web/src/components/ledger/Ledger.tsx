@@ -28,15 +28,15 @@ function PotCell({ pot, i, selected, onSelect }: { pot: Pot; i: number; selected
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`flex w-[calc((100%-32px)/2.3)] shrink-0 snap-start flex-col items-start text-left transition-colors duration-[240ms] md:w-auto ${selected ? "bg-flow-wash" : "hover:bg-wash"}`}
+      className={`flex min-w-0 flex-col items-start text-left transition-colors duration-[240ms] md:w-auto ${selected ? "bg-flow-wash" : "hover:bg-wash"}`}
     >
       <div className="mx-auto w-full max-w-[200px] px-2 pt-3">
         <Vessel fill={fill} state={st} n={24} width={200} height={300} drip={drip && st === "drawing"} label={`${pot.type}: ${Math.round(target * 100)}% of ${eur(pot.original)} left`} />
       </div>
       <div className="w-full border-t border-ink px-2 pt-3 pb-4">
         <p className="t-meta text-ink-2">{pot.type}</p>
-        <p className={`t-fig mt-2 ${empty ? "text-stop" : ""}`}>{pot.capUsed !== undefined ? `${pot.capUsed}%` : eur(pot.balance)}</p>
-        <p className={`mono mt-2 text-[12px] ${empty ? "text-stop" : ""}`}>
+        <p className={`t-fig mt-2 max-md:!text-[22px] ${empty ? "text-stop" : ""}`}>{pot.capUsed !== undefined ? `${pot.capUsed}%` : eur(pot.balance)}</p>
+        <p className={`mono mt-2 text-[12px] max-md:text-[10px] ${empty ? "text-stop" : ""}`}>
           {empty ? "⊘ EMPTY — STOP BIDDING" : pot.capUsed !== undefined ? "OF CAP USED" : pot.deadline ?? "NO SPEND DEADLINE"}
         </p>
       </div>
@@ -211,7 +211,7 @@ export function LedgerView({ ledger }: { ledger: Ledger }) {
       />
       <section aria-label="Pots" className="border-t border-ink">
         <div className="page">
-          <div className={`scroll-x -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 px-4 py-6 md:mx-0 md:grid md:gap-6 md:px-0 md:py-8`} style={{ gridTemplateColumns: `repeat(${Math.max(ledger.pots.length, 3)}, minmax(0, 1fr))` }}>
+          <div className="potrow grid gap-x-2 gap-y-4 py-6 md:gap-6 md:py-8" style={{ ["--cols" as string]: Math.max(ledger.pots.length, 3), ["--pcols" as string]: Math.min(ledger.pots.length, 3) }}>
             {ledger.pots.map((p, i) => <PotCell key={p.id} pot={p} i={i} selected={selected === p.id} onSelect={() => toggle(p.id)} />)}
           </div>
         </div>

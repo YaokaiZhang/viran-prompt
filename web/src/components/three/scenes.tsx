@@ -59,15 +59,16 @@ export function SceneOpening({ active, t0, phone, pins }: SceneProps) {
   });
   return (
     <>
-      <ViewRig min={[-1.2, 0, -1.1]} max={[7.3, 3.2, 1.5]} yaw={phone ? 1.0 : 0.5} pitch={phone ? 0.5 : 0.36} margin={phone ? 0.98 : 1.0} />
+      <ViewRig min={[-1.2, 0, -1.1]} max={[7.3, 3.2, 1.5]} yaw={phone ? 1.0 : 0.5} pitch={phone ? 0.5 : 0.36} margin={phone ? 1.12 : 1.0} />
       <Pot3D plan={PLAN1} active={active} t0={t0} seed={11} onFrame={(i) => (info.current = i)} />
       {/* the timeline: money moves early, the notice is published late */}
       <Bar from={[1.5, 0.004, 0.95]} to={[6.6, 0.004, 0.95]} w={0.03} />
       {P1_LANDS.map((x) => <Bar key={x} from={[x, 0, 1.25]} to={[x, 0.004, 1.4]} w={0.018} color="#9a9a9a" />)}
+      <Bar from={[P1_LANDS[0] - 0.2, 0, 1.45]} to={[P1_LANDS[0] - 0.2, 0.004, 1.75]} w={0.02} color={PAL.flow} />
       <Bar from={[P1_PUB, 0, 0.95]} to={[P1_PUB, 2.1, 0.95]} w={0.022} />
       <StandingSheet refObj={spec} position={[P1_PUB + 0.62, 0.84, 0.62]} rotY={-0.22} scale={1.2} />
       <Shadow x={P1_PUB + 0.62} z={0.75} w={2} d={1.2} o={0.35} />
-      <Anchor el={pins[0]} at={(v) => v.set(P1_LANDS[0], 0.05, 0.95)} show={() => info.current.landed > 0 && info.current.t < PLAN1.resetStart + 0.2} />
+      <Anchor el={pins[0]} at={(v) => v.set(P1_LANDS[0] - 0.2, 0.004, 1.75)} />
       <Anchor el={pins[1]} at={(v) => v.set(P1_PUB, 2.1, 0.95)} />
     </>
   );
@@ -85,7 +86,7 @@ export function SceneCliff({ active, t0, phone, pins }: SceneProps) {
   const tiles = useRef<THREE.InstancedMesh>(null);
   const wall = useRef<THREE.Mesh>(null);
   const wallMat = useMemo(() => new THREE.MeshBasicMaterial({ color: PAL.stop, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), []);
-  const tileMat = useMemo(() => new THREE.MeshBasicMaterial({ map: K.hatchMap, transparent: true, depthWrite: false }), [K]);
+  const tileMat = useMemo(() => new THREE.MeshBasicMaterial({ map: K.hatchDisc, transparent: true, depthWrite: false }), [K]);
   const cells = useMemo(() => {
     const out: { x: number; z: number; n: number; m: number; r: number; jit: number }[] = [];
     const rand = rng(3);
@@ -156,20 +157,20 @@ export function SceneCliff({ active, t0, phone, pins }: SceneProps) {
   const hx = ((MONTHS - 1) / 2) * DX + 0.4;
   return (
     <>
-      <ViewRig min={[-hx, 0, zB]} max={[hx, 1.25, zF]} yaw={phone ? 0.62 : 0.5} pitch={phone ? 0.62 : 0.5} margin={phone ? 0.94 : 0.9} drift={0.06} />
+      <ViewRig min={[-hx, 0, zB]} max={[hx, 1.9, zF]} yaw={phone ? 0.62 : 0.5} pitch={phone ? 0.62 : 0.5} margin={phone ? 1.02 : 0.9} drift={0.06} />
       <Shadow x={-0.5} z={0} w={hx * 2.1} d={(zF - zB) * 1.5} o={0.22} />
       <instancedMesh ref={coins} args={[K.coinGeo, K.coinMats, total]} frustumCulled={false} />
       <instancedMesh ref={tiles} args={[undefined, tileMat, stopCells.length]} frustumCulled={false}>
-        <circleGeometry args={[0.2, 40]} />
+        <circleGeometry args={[0.235, 40]} />
       </instancedMesh>
       <Bar from={[-hx, 0.003, zF]} to={[hx, 0.003, zF]} w={0.02} />
       <Bar from={[xAug, 0.003, zF]} to={[xAug, 0.003, zF + 0.25]} w={0.02} />
       <mesh ref={wall} position={[xDec, 0, 0]} rotation-y={Math.PI / 2} material={wallMat}>
         <planeGeometry args={[zF - zB, 1.4]} />
       </mesh>
-      <Bar from={[xDec, 0, zF]} to={[xDec, 1.45, zF]} w={0.02} color={PAL.stop} />
+      <Bar from={[xDec, 0, zF]} to={[xDec, 2.3, zF]} w={0.022} color={PAL.stop} />
       <Anchor el={pins[0]} at={(v) => v.set(xAug, 0.004, zF + 0.25)} show={() => tRef.current > 2.8 && tRef.current < 11} />
-      <Anchor el={pins[1]} at={(v) => v.set(xDec, 1.45, zF)} show={() => tRef.current > 4.4 && tRef.current < 11} />
+      <Anchor el={pins[1]} at={(v) => v.set(xDec, 2.3, zF)} show={() => tRef.current > 4.4 && tRef.current < 11} />
     </>
   );
 }
@@ -179,7 +180,7 @@ const BAND = [2.0, 6.2];
 const P3_LANDS = [2.35, 2.95, 3.7, 4.3, 5.05, 5.8];
 const PLAN3: PotPlan = {
   loop: 12.5, fillStart: 0.4, fillDur: 2.0, fallFrom: 4.3, fallSpread: 0.12, fallDur: 0.8, drainStart: 4.3, drainDur: 5.0, drainPow: 1.1, flight: 1.4,
-  resetStart: 11.0, sheets: 6, arc: 0.9, still: 10.2, sheetScale: 0.62, miniScale: 0.6,
+  resetStart: 11.0, sheets: 6, arc: 0.9, still: 10.2, sheetScale: 0.62, miniScale: 0.6, keep: 0.38,
   target: (k) => [P3_LANDS[k], 0, 0.85 + (k % 2) * 0.35, -0.15 + Math.sin(k * 2) * 0.12],
 };
 export function SceneLoan({ active, t0, phone, pins }: SceneProps) {
@@ -191,7 +192,7 @@ export function SceneLoan({ active, t0, phone, pins }: SceneProps) {
   });
   return (
     <>
-      <ViewRig min={[-1.2, 0, -1.1]} max={[6.6, 4.2, 1.8]} yaw={phone ? 1.0 : 0.48} pitch={phone ? 0.42 : 0.32} margin={phone ? 0.98 : 1.0} />
+      <ViewRig min={[-1.2, 0, -1.1]} max={[6.6, 4.2, 1.8]} yaw={phone ? 1.0 : 0.48} pitch={phone ? 0.42 : 0.32} margin={phone ? 1.12 : 1.0} />
       <Pot3D plan={PLAN3} active={active} t0={t0} seed={23} onFrame={(i) => (info.current = i)} />
       <Bar from={[1.4, 0.004, 1.0]} to={[6.6, 0.004, 1.0]} w={0.026} />
       <mesh rotation-x={-Math.PI / 2} position={[(BAND[0] + BAND[1]) / 2, 0.003, 1.0]}>
@@ -251,7 +252,7 @@ export function SceneCap({ active, t0, phone, pins }: SceneProps) {
   });
   return (
     <>
-      <ViewRig min={[-1.3, 0, -1.2]} max={[TX0 + TILES * TW + 0.2, 3.4, 1.4]} yaw={phone ? 1.0 : 0.5} pitch={phone ? 0.52 : 0.42} margin={phone ? 0.98 : 1.0} />
+      <ViewRig min={[-1.3, 0, -1.2]} max={[TX0 + TILES * TW + 0.2, 3.4, 1.4]} yaw={phone ? 1.0 : 0.5} pitch={phone ? 0.52 : 0.42} margin={phone ? 1.12 : 1.0} />
       <Pot3D plan={PLAN4} active={active} t0={t0} seed={31} marks onFrame={(i) => (info.current = i)} />
       {/* the calendar: 24 months of contract */}
       {Array.from({ length: TILES }, (_, k) => (
@@ -358,7 +359,7 @@ export function SceneCascade({ active, t0, phone, pins }: SceneProps) {
   const d3 = TOWN[d3i];
   return (
     <>
-      <ViewRig min={[-3.6, 0, -2.6]} max={[3.6, 0.5, 2.6]} yaw={phone ? 0.25 : 0.2} pitch={phone ? 0.95 : 0.78} margin={phone ? 0.98 : 0.92} drift={0.05} />
+      <ViewRig min={[-3.6, 0, -2.6]} max={[3.6, 0.5, 2.6]} yaw={phone ? 0.25 : 0.2} pitch={phone ? 0.95 : 0.78} margin={phone ? 1.08 : 0.92} drift={0.05} />
       <lineSegments geometry={edges}>
         <lineBasicMaterial color="#d2d2d2" />
       </lineSegments>

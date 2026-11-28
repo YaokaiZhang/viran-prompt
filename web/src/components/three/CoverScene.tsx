@@ -47,7 +47,7 @@ function Rig({ phone, pointer }: { phone: boolean; pointer: RefObject<{ x: numbe
     sm.current.y += (pointer.current.y - sm.current.y) * 0.04;
     const yaw = 0.26 + Math.sin(t * 0.11) * 0.12 + sm.current.x * 0.1;
     const pitch = 0.42 + Math.sin(t * 0.07) * 0.03 - sm.current.y * 0.05;
-    const box = phone ? { w: 0.8, h: 0.3, cx: 0.44, cy: 0.6 } : { w: 0.46, h: 0.66, cx: 0.66, cy: 0.42 };
+    const box = phone ? { w: 0.92, h: 0.4, cx: 0.47, cy: 0.565 } : { w: 0.44, h: 0.6, cx: 0.66, cy: 0.385 };
     const d = fitDistance(5.0 / box.w, 5.0 / box.h, cam.fov, aspect) * 1.02;
     cam.position.set(center.x + Math.sin(yaw) * d * Math.cos(pitch), center.y + Math.sin(pitch) * d, center.z + Math.cos(yaw) * d * Math.cos(pitch));
     cam.lookAt(center);
@@ -56,7 +56,9 @@ function Rig({ phone, pointer }: { phone: boolean; pointer: RefObject<{ x: numbe
   return null;
 }
 
-function Scene({ phone, labels, onPhase, pointer, playing }: { phone: boolean; labels: CoverLabels; onPhase: (p: CoverPhase) => void; pointer: RefObject<{ x: number; y: number }>; playing: boolean }) {
+function Scene({ phone, labels, onPhase, pointer, playing, onReady }: { phone: boolean; labels: CoverLabels; onPhase: (p: CoverPhase) => void; pointer: RefObject<{ x: number; y: number }>; playing: boolean; onReady?: () => void }) {
+  const told = useRef(false);
+  useFrame(() => { if (!told.current) { told.current = true; requestAnimationFrame(() => onReady?.()); } });
   const info = useRef<PotInfo>({ t: 0, level: 1, red: 0, landed: 0 });
   const t0 = useMemo(() => performance.now() - 2600, []);
   const phase = useRef<CoverPhase>("DRAINING");
@@ -69,7 +71,10 @@ function Scene({ phone, labels, onPhase, pointer, playing }: { phone: boolean; l
       const txt = i.red > 0.5 ? "⊘ Empty · stop bidding" : `Balance €${(71.4 * i.level).toFixed(1)}M`;
       if (bt.textContent !== txt) bt.textContent = txt;
       const host = labels.balance.current;
-      if (host) host.dataset.tone = i.red > 0.5 ? "stop" : "ink";
+      if (host) {
+        host.dataset.tone = i.red > 0.5 ? "stop" : "ink";
+        host.dataset.side = phone ? (i.red > 0.5 ? "down" : "up") : "left";
+      }
     }
   };
   const surfaceY = () => 0.16 + Math.max(0.03, info.current.level) * (JAR.fillTop - 0.16);
@@ -83,7 +88,7 @@ function Scene({ phone, labels, onPhase, pointer, playing }: { phone: boolean; l
       <directionalLight position={[-4, 3, -2]} intensity={0.5} />
       <Pot3D plan={COVER_PLAN} active={playing} t0={t0} onFrame={onFrame} />
       <Anchor el={labels.deadline} at={(v) => v.set(0.88, JAR.top - 0.02, 0)} />
-      <Anchor el={labels.balance} at={(v) => v.set(phone ? 1.0 : -1.12, info.current.red > 0.5 ? 0.18 : surfaceY(), phone ? 0.5 : 0)} />
+      <Anchor el={labels.balance} at={(v) => (phone && info.current.red > 0.5 ? v.set(0, 0.02, 1.15) : (phone ? v.set(-0.35, JAR.top + 0.05, 0.5) : v.set(-1.12, info.current.red > 0.5 ? 0.18 : surfaceY(), 0)))} />
       <Anchor el={labels.burn} at={(v) => v.set(1.55, JAR.top + 1.0, 0)} show={draining} />
       <Anchor el={labels.tender} at={(v) => v.set(STACK[0] + (phone ? 0 : 0.5), top() + (phone ? 0.25 : 0.02), STACK[1])} show={() => info.current.landed > 0 && info.current.t < COVER_PLAN.resetStart + 0.2} />
     </>
@@ -91,7 +96,7 @@ function Scene({ phone, labels, onPhase, pointer, playing }: { phone: boolean; l
 }
 
 /** The hero: one full-bleed WebGL canvas holding the money pot. */
-export default function CoverScene({ phone, labels, onPhase, playing, fast }: { phone: boolean; labels: CoverLabels; onPhase: (p: CoverPhase) => void; playing: boolean; fast?: boolean }) {
+export default function CoverScene({ phone, labels, onPhase, playing, fast, onReady }: { phone: boolean; labels: CoverLabels; onPhase: (p: CoverPhase) => void; playing: boolean; fast?: boolean; onReady?: () => void }) {
   const pointer = useRef({ x: 0, y: 0 });
   useEffect(() => {
     const on = (e: PointerEvent) => {
@@ -113,7 +118,7 @@ export default function CoverScene({ phone, labels, onPhase, playing, fast }: { 
       style={{ pointerEvents: "none" }}
       aria-hidden="true"
     >
-      <Scene phone={phone} labels={labels} onPhase={onPhase} pointer={pointer} playing={playing} />
+      <Scene phone={phone} labels={labels} onPhase={onPhase} pointer={pointer} playing={playing} onReady={onReady} />
     </Canvas>
   );
 }

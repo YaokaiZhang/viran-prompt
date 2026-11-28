@@ -3,8 +3,16 @@ import { createRef, useMemo, type ReactNode, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 import type { SceneKey } from "@/components/three/ViewHost";
+import { Jar } from "@/components/shared/Vessel";
 
-const ViewHost = dynamic(() => import("@/components/three/ViewHost"), { ssr: false });
+function Placeholder() {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
+      <div className="w-[26%] max-w-[180px] opacity-60"><Jar fill={0.8} state="drawing" width={200} height={270} /></div>
+    </div>
+  );
+}
+const ViewHost = dynamic(() => import("@/components/three/ViewHost"), { ssr: false, loading: Placeholder });
 
 export type Pin = { text: ReactNode; side?: "left" | "right" | "up" | "down"; tone?: "ink" | "flow" | "stop" | "mute"; phoneSide?: "left" | "right" | "up" | "down" };
 
@@ -16,7 +24,7 @@ export function Visual3D({ scene, active, t0, phone, pins, fallback, label }: { 
   const gl = useWebGL();
   const reduced = useReducedMotion();
   const refs = useMemo(() => pins.map(() => createRef<HTMLDivElement>()), [pins.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (gl === null) return null;
+  if (gl === null) return <Placeholder />;
   if (!gl || reduced) return <>{fallback}</>;
   return (
     <div className="absolute inset-0" role="img" aria-label={label}>

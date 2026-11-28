@@ -38,7 +38,7 @@ export function Story({ hash, frozen }: { hash: string; frozen: string }) {
         note="Simulated volumes"
         visual={(c) => (
           <Visual3D scene="cliff" {...c} label="Coin stacks per country and month grow toward August 2026, stay high to 31 December, then drop to red hatched zero."
-            pins={[{ text: "31 Aug · targets", side: "down" }, { text: "31 Dec · the cliff", tone: "stop", side: "up" }]}
+            pins={[{ text: "31 Aug · targets", side: "down" }, { text: "31 Dec · the cliff", tone: "stop", side: "right" }]}
             fallback={<Timed clock={c} dur={7} render={(p) => <CliffBars p={p} />} />} />
         )} />
       <Chapter id="ch-3" index={3} three kicker="Signal 2 · Follow the loans" title={"Loan signed.\nTenders follow."}

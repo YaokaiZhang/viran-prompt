@@ -274,41 +274,51 @@ export const CLIFF_JUN = 6;
 export const CLIFF_LAST_DATA = 11;
 export const CLIFF_AGG = [0.42, 0.45, 0.5, 0.55, 0.6, 0.66, 0.74, 0.86, 1, 0.9, 0.86, 0.82, 0.78, 0.09, 0.07, 0.08];
 
-export type CountryStatus = "BEHIND" | "ON TRACK" | "AHEAD";
+export type CountryStatus = "FAR BEHIND" | "BEHIND" | "ON TRACK" | "AHEAD";
 export type Country = { code: string; status: CountryStatus; behindPct: number; series: number[] };
-/** 27 anonymous EU member states (RRF covers EU members only). Labels assigned by "most behind". */
+/**
+ * 27 anonymous EU member states (RRF covers EU members only), simulated with distinct profiles:
+ * far behind (late spike, hard cliff), behind (surge then cliff), on track (gentle hump, soft landing),
+ * ahead (spent early, flat). Codes are assigned by "most behind".
+ */
+const PROFILE: CountryStatus[] = ["FAR BEHIND", "BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "FAR BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "BEHIND", "AHEAD", "ON TRACK", "FAR BEHIND", "BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "ON TRACK", "BEHIND", "AHEAD", "ON TRACK", "BEHIND", "ON TRACK", "AHEAD"];
 export const COUNTRIES: Country[] = (() => {
-  const raw = Array.from({ length: 27 }, (_, n) => {
+  const raw = PROFILE.map((status, n) => {
     const r = rng(9001 + n * 131);
-    const x = r();
-    const status: CountryStatus = x < 0.42 ? "BEHIND" : x < 0.82 ? "ON TRACK" : "AHEAD";
-    const surge = status === "BEHIND" ? 1.7 + r() * 0.5 : status === "ON TRACK" ? 1.15 + r() * 0.2 : 0.95;
-    const after = status === "BEHIND" ? 0.08 + r() * 0.06 : status === "ON TRACK" ? 0.45 + r() * 0.15 : 0.75 + r() * 0.1;
-    const base = 0.35 + r() * 0.1;
+    const base = 0.3 + r() * 0.14;
+    const peakAt = status === "FAR BEHIND" ? 10 + Math.floor(r() * 2) : status === "BEHIND" ? 7 + Math.floor(r() * 3) : status === "ON TRACK" ? 4 + Math.floor(r() * 4) : 1 + Math.floor(r() * 3);
+    const peak = status === "FAR BEHIND" ? 2.3 + r() * 0.5 : status === "BEHIND" ? 1.6 + r() * 0.4 : status === "ON TRACK" ? 1.12 + r() * 0.2 : 1.05 + r() * 0.15;
+    const after = status === "FAR BEHIND" ? 0.04 + r() * 0.04 : status === "BEHIND" ? 0.12 + r() * 0.1 : status === "ON TRACK" ? 0.45 + r() * 0.2 : 0.7 + r() * 0.15;
+    const width = status === "FAR BEHIND" ? 2.2 : status === "BEHIND" ? 3.5 + r() * 1.5 : 5 + r() * 3;
     const series = CLIFF_MONTHS.map((_, i) => {
-      const nz = (r() - 0.5) * 0.06;
-      if (i <= CLIFF_AUG) return Math.max(0.05, base + (surge * base - base) * Math.pow(i / CLIFF_AUG, 1.6) + nz);
-      if (i <= CLIFF_DEC) return Math.max(0.05, surge * base * (1 - (i - CLIFF_AUG) * 0.05) + nz);
+      const nz = (r() - 0.5) * 0.07;
+      if (i <= CLIFF_DEC) {
+        const bump = Math.exp(-(((i - peakAt) / width) ** 2));
+        const pre = status === "AHEAD" ? base * (1 - i * 0.025) : base;
+        return Math.max(0.04, pre + base * (peak - 1) * bump + nz);
+      }
       return Math.max(0.02, base * after + nz * 0.3);
     });
-    const behindPct = Math.round(status === "BEHIND" ? 30 + r() * 30 : status === "ON TRACK" ? 5 + r() * 15 : r() * 4);
+    const behindPct = Math.round(status === "FAR BEHIND" ? 55 + r() * 20 : status === "BEHIND" ? 28 + r() * 20 : status === "ON TRACK" ? 6 + r() * 14 : r() * 4);
     return { status, behindPct, series };
   });
-  return raw.sort((a, b) => b.behindPct - a.behindPct).map((c, i) => ({ ...c, code: `COUNTRY ${String(i + 1).padStart(2, "0")}` }));
+  // codes follow no ranking (so the grid reads as a comparison, not a sorted list)
+  return raw.map((c, i) => ({ ...c, code: `COUNTRY ${String(i + 1).padStart(2, "0")}` }));
 })();
 export const CLIFF_STOPS: Stop[] = STOPS.filter((s) => s.signals.includes("CLIFF"));
 
 /* ---------------- Story-only visuals ---------------- */
 /** Bid book chapter rows: buyer code, signal, EV (K€). Two negatives drop below "don't bid". */
-export const BOOK_ROWS: { code: string; signal: SignalKey; ev: number; wildcard?: string }[] = [
-  { code: "FR-N-0412", signal: "ELECTION", ev: 182 },
-  { code: "PT-0091", signal: "CLIFF", ev: -14 },
-  { code: "LV-R-0233", signal: "LOANS", ev: 140 },
-  { code: "ES-R-0217", signal: "CAP", ev: 96, wildcard: "HIRING A PM" },
-  { code: "IT-P-0716", signal: "CLIFF", ev: -22 },
-  { code: "NL-W-0310", signal: "COPY", ev: 61 },
-  { code: "IT-P-1180", signal: "CLIFF", ev: 118 },
-];
+const codeOf = (buyer: string) => buyer.split(" ").pop()!;
+function bookRow(code: string) {
+  const a = ALERTS.find((x) => codeOf(x.buyer) === code);
+  if (a) return { code, signal: a.signals[0], ev: Math.round(a.ev / 1000), wildcard: a.wildcard };
+  const s = STOPS.find((x) => codeOf(x.buyer) === code)!;
+  return { code, signal: s.signals[0], ev: Math.round(s.ev / 1000) };
+}
+/** Same EVs as the app's bid book (derived from ALERTS / STOPS), shown in the order the chapter shuffles. */
+export const BOOK_ROWS: { code: string; signal: SignalKey; ev: number; wildcard?: string }[] =
+  ["FR-N-0412", "PT-0091", "LV-R-0233", "ES-R-0217", "IT-P-0716", "NL-W-0310", "IT-P-1180"].map(bookRow);
 export const BOOK_SHUFFLE = [1, 5, 2, 4, 0, 6, 3];
 
 /** Town graph, precomputed (jittered hex lattice; BFS distance from the central origin, -1 = beyond reach). */

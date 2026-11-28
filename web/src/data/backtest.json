@@ -4,15 +4,43 @@
   "frozen_at": "2026-11-20",
   "forecasts_frozen": 10,
   "window_closes": null,
+  "headline": {
+    "_definition": "Share of tenders published in the window that Drawdown had flagged at least min_lead_months before publication, vs the 'same as last time' baseline.",
+    "min_lead_months": 3,
+    "drawdown_pct": null,
+    "baseline_pct": null
+  },
   "tenders_published_in_window": null,
-  "hit_rate": { "baseline": null, "drawdown": null },
+  "hit_rate": {
+    "baseline": null,
+    "drawdown": null
+  },
   "brier_skill": null,
   "precision_at_k": [
-    { "k": 5, "baseline": null, "drawdown": null },
-    { "k": 10, "baseline": null, "drawdown": null },
-    { "k": 20, "baseline": null, "drawdown": null },
-    { "k": 50, "baseline": null, "drawdown": null }
+    {
+      "k": 5,
+      "baseline": null,
+      "drawdown": null
+    },
+    {
+      "k": 10,
+      "baseline": null,
+      "drawdown": null
+    },
+    {
+      "k": 20,
+      "baseline": null,
+      "drawdown": null
+    },
+    {
+      "k": 50,
+      "baseline": null,
+      "drawdown": null
+    }
   ],
-  "new_pair_lift": { "baseline": null, "drawdown": null },
+  "new_pair_lift": {
+    "baseline": null,
+    "drawdown": null
+  },
   "tallinn_ted_matches": null
 }

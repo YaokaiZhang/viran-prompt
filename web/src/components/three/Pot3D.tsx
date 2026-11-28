@@ -30,6 +30,8 @@ export type PotPlan = {
   /** Size of landed sheets (1 = A4-ish tender) and of the flying ones. */
   sheetScale?: number;
   miniScale?: number;
+  /** Share of coins that stay in the pot (0 = drains to empty and turns red). */
+  keep?: number;
 };
 
 export type PotInfo = { t: number; level: number; red: number; landed: number };
@@ -42,7 +44,7 @@ export function potLevel(p: PotPlan, t: number) {
   const pow = p.drainPow ?? 1.6;
   if (t < p.drainStart) return seg(t, p.fillStart, p.fillStart + p.fillDur);
   const f = Math.pow(seg(t, p.drainStart, p.drainStart + p.drainDur), 1 / pow);
-  return 1 - f;
+  return 1 - f * (1 - (p.keep ?? 0));
 }
 
 /**
@@ -90,17 +92,18 @@ export function Pot3D({
   const sched = useMemo(() => {
     const pow = plan.drainPow ?? 1.6;
     const land = new Float32Array(N), dep = new Float32Array(N), grp = new Int16Array(N);
-    const per = N / plan.sheets;
+    const M = Math.max(1, Math.round(N * (1 - (plan.keep ?? 0))));
+    const per = M / plan.sheets;
     for (let k = 0; k < N; k++) {
       const j = N - 1 - k;
       land[k] = plan.fillStart + (k / N) * plan.fillDur;
-      dep[k] = plan.drainStart + plan.drainDur * Math.pow(j / N, pow);
-      grp[k] = Math.min(plan.sheets - 1, Math.floor(j / per));
+      dep[k] = j < M ? plan.drainStart + plan.drainDur * Math.pow(j / M, pow) : Infinity;
+      grp[k] = Math.min(plan.sheets - 1, Math.floor(Math.min(j, M - 1) / per));
     }
     const flight = plan.flight ?? 1.5;
     const arrive = Array.from({ length: plan.sheets }, (_, g) => {
-      const jLast = Math.min(N - 1, Math.floor((g + 1) * per) - 1);
-      return plan.drainStart + plan.drainDur * Math.pow(jLast / N, pow) + flight;
+      const jLast = Math.min(M - 1, Math.floor((g + 1) * per) - 1);
+      return plan.drainStart + plan.drainDur * Math.pow(jLast / M, pow) + flight;
     });
     const targets = Array.from({ length: plan.sheets }, (_, g) => plan.target(g));
     return { land, dep, grp, arrive, targets, flight };
@@ -146,13 +149,15 @@ export function Pot3D({
         dummy.updateMatrix();
         cm.setMatrixAt(k, dummy.matrix);
       } else if (t < D) {
-        dummy.position.set(px, py, pz);
+        const gone = D === Infinity ? seg(t, plan.loop - 0.7, plan.loop - 0.05) : 0;
+        dummy.position.set(px, py - gone * 0.3, pz);
         dummy.rotation.set(rx, ry, rz);
-        dummy.scale.setScalar(1);
+        dummy.scale.setScalar(1 - gone);
         dummy.updateMatrix();
         cm.setMatrixAt(k, dummy.matrix);
       } else {
-        const u = (t - D) / flight;
+        const u0 = (t - D) / flight;
+        const u = 1 - Math.pow(1 - u0, 1.7);
         const [tx, ty, tz] = targets[grp[k]];
         const mx = px * 0.25, mz = pz * 0.25, top = JAR.top + arc;
         const x = cubic(px, mx, tx * 0.55, tx, u);
@@ -200,7 +205,7 @@ export function Pot3D({
     sm.instanceMatrix.needsUpdate = true;
 
     const emptyAt = plan.drainStart + plan.drainDur;
-    const red = seg(t, emptyAt - 0.1, emptyAt + 0.5) * (1 - seg(t, exit + 0.4, plan.loop - 0.05));
+    const red = (plan.keep ?? 0) > 0 ? 0 : seg(t, emptyAt - 0.1, emptyAt + 0.5) * (1 - seg(t, exit + 0.4, plan.loop - 0.05));
     glass[0].uniforms.uRed.value = red;
     glass[1].uniforms.uRed.value = red;
     rimMat.uniforms.uRed.value = red;

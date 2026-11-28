@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useMedia, useReducedMotion } from "@/lib/hooks";
+import { useMedia, useReducedMotion, useWebGL } from "@/lib/hooks";
 import { Jar } from "@/components/shared/Vessel";
 import type { CoverPhase as Phase } from "@/components/three/CoverScene";
 
@@ -23,7 +23,7 @@ export function Cover() {
   const [phase, setPhase] = useState<Phase>("DRAINING");
   const [fast, setFast] = useState(false);
   const phone = useMedia("(max-width: 767px)", false);
-  const [gl, setGl] = useState<boolean | null>(null);
+  const gl = useWebGL();
   const labels = {
     deadline: useRef<HTMLDivElement>(null),
     balance: useRef<HTMLDivElement>(null),
@@ -31,10 +31,8 @@ export function Cover() {
     burn: useRef<HTMLDivElement>(null),
     tender: useRef<HTMLDivElement>(null),
   };
-  useEffect(() => {
-    import("@/components/three/core").then((m) => setGl(m.hasWebGL())).catch(() => setGl(false));
-  }, []);
   const three = gl === true && !reduced;
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (document.documentElement.dataset.entered !== undefined) setSkipped(true);
@@ -107,9 +105,14 @@ export function Cover() {
     >
       {three ? (
         <div className="cover-fade absolute inset-0" style={{ ["--d" as string]: "200ms" }}>
-          <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} />
+          {!ready && (
+            <div className="cover-jar-ph pointer-events-none absolute" aria-hidden="true">
+              <Jar fill={0.85} state="drawing" width={200} height={270} />
+            </div>
+          )}
+          <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} onReady={() => setReady(true)} />
           <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Deadline {FACTS.rrf.targetsDue}</span></div>
-          <div ref={labels.balance} className="pin" data-side={phone ? "right" : "left"} data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Balance €71.4M</span></div>
+          <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Balance €71.4M</span></div>
           <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Burn €2.1M / wk</span></div>
           <div ref={labels.tender} className="pin" data-side={phone ? "up" : "right"} data-tone="flow"><i /><b /><span className="t-meta">Tender ~ +6 mo</span></div>
         </div>
@@ -130,32 +133,37 @@ export function Cover() {
 
       {/* headline */}
       <div className="pointer-events-none absolute top-[12svh] left-4 right-4 md:top-[20svh] md:left-12">
-        <h1 className="t-display-xl max-w-[9ch] [font-size:clamp(46px,min(9.5vw,11.2svh),168px)]">
+        <h1 className="t-display-xl max-w-[9ch] [font-size:clamp(40px,min(9.5vw,11.2svh),168px)] max-md:[font-size:min(11vw,5.4svh)]">
           {LINES.map((l, i) => (
             <span key={l} className="cover-line" style={{ ["--i" as string]: i }}><span>{l}</span></span>
           ))}
         </h1>
-        <p className="cover-fade t-lead mt-6 max-w-[36ch] text-ink-2 md:mt-8" style={{ ["--d" as string]: "560ms" }}>
+        <p className="cover-fade t-lead mt-6 max-w-[36ch] text-ink-2 max-md:hidden md:mt-8" style={{ ["--d" as string]: "560ms" }}>
           Follow the money.<br />Win before the tender drops.
         </p>
         <p className="sr-only">A pot of committed public money fills, drains into tender notices, and goes empty: that is when to stop bidding.</p>
       </div>
 
-      {/* enter */}
-      <div className="absolute right-4 bottom-12 left-4 flex justify-end md:right-12 md:bottom-[88px]">
+      {/* call to action */}
+      <div className="absolute right-4 bottom-10 left-4 flex flex-col items-end md:right-12 md:bottom-[84px]">
+        <p className="cover-fade t-body mb-3 text-right text-ink max-md:max-w-[40ch] max-md:text-[13px] max-md:leading-snug md:mb-4 md:whitespace-nowrap" style={{ ["--d" as string]: "640ms" }}>
+          For suppliers: alerts months before publication, ranked by € you can win.
+        </p>
         <button
           type="button"
           onClick={enter}
           onPointerEnter={(e) => e.pointerType === "mouse" && setFast(true)}
           onPointerLeave={() => setFast(false)}
-          className="enter-btn cover-fade text-right"
+          className="enter-btn cover-fade flex items-center gap-[0.18em] text-right"
           style={{ ["--d" as string]: "760ms" }}
+          aria-label="Enter ledger: start the story"
         >
-          <span className="t-meta mb-3 block text-ink-2">Follow the money</span>
-          <span className="enter-text t-enter block [font-size:clamp(48px,min(8.5vw,10svh),150px)]">
-            Enter <br className="md:hidden" />ledger<span className="enter-dash" aria-hidden="true" />
-          </span>
+          <span className="enter-text t-enter block whitespace-nowrap [font-size:clamp(38px,min(8.5vw,10svh),150px)] max-md:[font-size:min(10.4vw,5svh)]">Enter ledger</span>
+          <span className="enter-arrow" aria-hidden="true">→</span>
         </button>
+        <a href="/app?alert=fr-n-0412" className="cover-fade t-label mt-3 inline-flex min-h-11 items-center gap-2 underline underline-offset-4 hover:text-ink-2 md:mt-4" style={{ ["--d" as string]: "860ms" }}>
+          Open the bid book <span aria-hidden="true">→</span>
+        </a>
       </div>
     </section>
   );

@@ -436,7 +436,7 @@ export function BookSort({ p }: { p: number }) {
   const gapPx = (ph ? 30 : 36) * sm(seg(p, 0.7, 0.85));
   const rowH = ph ? 82 : 60, y0 = ph ? 26 : 130;
   const slotY = (s: number) => y0 + s * rowH + (s >= nPos ? gapPx : 0);
-  const max = 182;
+  const max = Math.max(...rows.map((r) => Math.abs(r.ev)));
   const barX = ph ? 140 : 430, barW = ph ? 150 : 250;
   // formula chips (desktop only)
   const cw = 9;

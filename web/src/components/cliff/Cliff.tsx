@@ -54,7 +54,7 @@ function CliffEdge({ mode }: { mode: Mode }) {
         <line x1={augX} x2={augX} y1={20} y2={base} stroke="#0A0A0A" strokeWidth={1} />
         <text x={augX - 6} y={30} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">31 AUG</text>
         <line x1={edgeX} x2={edgeX} y1={20} y2={base + d} stroke="#D23A1E" strokeWidth={2} />
-        <text x={edgeX + 6} y={30} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#D23A1E">31 DEC · THE CLIFF</text>
+        <text x={w - edgeX < 150 ? edgeX - 6 : edgeX + 6} y={w - edgeX < 150 ? 46 : 30} textAnchor={w - edgeX < 150 ? "end" : "start"} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#D23A1E" stroke="#fff" strokeWidth={4} paintOrder="stroke">{w - edgeX < 150 ? "31 DEC" : "31 DEC · THE CLIFF"}</text>
         {CLIFF_MONTHS.map((m, i) => (i % 2 === 0 || i === 15) && (
           <text key={i} x={x(i) + bw / 2} y={H - 8} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1" fill="#3A3A3A">{w < 700 && i % 4 !== 0 ? "" : `${m} ${YEAR[i]}`}</text>
         ))}
@@ -63,30 +63,30 @@ function CliffEdge({ mode }: { mode: Mode }) {
   );
 }
 
-const STATUS_CLS: Record<CountryStatus, string> = { BEHIND: "border-stop text-stop", "ON TRACK": "border-ink text-ink", AHEAD: "border-mute text-ink-2" };
+const STATUS_CLS: Record<CountryStatus, string> = { "FAR BEHIND": "border-stop bg-stop text-paper", BEHIND: "border-stop text-stop", "ON TRACK": "border-ink text-ink", AHEAD: "border-mute text-ink-2" };
 
 function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; hover: number | null; onHover: (i: number | null) => void }) {
-  const max = 1.15;
+  const max = 1.25;
   const W = 160, Hc = 100, base = 86;
   const step = W / 16, bw = step * 0.62;
   return (
     <div className="border-t border-ink pt-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="t-h3"><span className="text-ink-2">COUNTRY</span> <span className="mono">{c.code.replace("COUNTRY ", "")}</span></h3>
-        <span className={`t-meta inline-flex h-5 items-center border px-1.5 ${STATUS_CLS[c.status]}`}>{c.status === "BEHIND" ? "⊘ " : ""}{c.status}</span>
+        <span className={`t-meta inline-flex h-5 items-center border px-1.5 ${STATUS_CLS[c.status]}`}>{c.status.includes("BEHIND") ? "⊘ " : ""}{c.status}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${Hc}`} preserveAspectRatio="none" className="nss mt-3 h-[160px] w-full" role="img"
-        aria-label={`${c.code}: ${c.status.toLowerCase()}, ${c.status === "BEHIND" ? "surges before the deadline then falls off" : "steady across the deadline"} (simulated)`}
+        aria-label={`${c.code}: ${c.status.toLowerCase()}, ${c.status.includes("BEHIND") ? "surges before the deadline then falls off" : c.status === "AHEAD" ? "spent early, flat across the deadline" : "gentle hump, soft landing after the deadline"} (simulated)`}
         onMouseLeave={() => onHover(null)}>
         {hover !== null && <rect x={hover * step} y={0} width={step} height={Hc} fill="#F5F5F3" />}
         {c.series.map((v, i) => {
           const post = i > CLIFF_DEC;
           const h = (Math.min(v, max) / max) * (base - 8);
           const b = post ? base + 6 : base;
-          const surge = c.status === "BEHIND" && i >= CLIFF_JUN && i <= CLIFF_LAST_DATA;
+          const surge = c.status.includes("BEHIND") && i >= CLIFF_JUN && i <= CLIFF_LAST_DATA;
           const fill = post
             ? (mode === "CLIFF" ? "url(#hatch-stop)" : "#E4E4E4")
-            : mode === "SURGE" ? (surge ? "#1DBF73" : c.status === "BEHIND" ? "#C9C9C9" : "#BDBDBD") : "#C9C9C9";
+            : mode === "SURGE" ? (surge ? "#1DBF73" : c.status.includes("BEHIND") ? "#C9C9C9" : "#BDBDBD") : "#C9C9C9";
           return <rect key={i} x={i * step + (step - bw) / 2} y={b - h} width={bw} height={h} fill={fill} />;
         })}
         <line x1={0} x2={(CLIFF_DEC + 1) * step} y1={base} y2={base} stroke="#0A0A0A" strokeWidth={1} />
@@ -106,13 +106,13 @@ function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; 
 /** /cliff — the EU-money cliff (5.3). */
 export function CliffView() {
   const [mode, setMode] = useState<Mode>("SURGE");
-  const [sort, setSort] = useState<"behind" | "az">("behind");
+  const [sort, setSort] = useState<"code" | "behind" | "az">("code");
   const [status, setStatus] = useState<"ALL" | CountryStatus>("ALL");
   const [all, setAll] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const list = useMemo(() => {
     const f = COUNTRIES.filter((c) => status === "ALL" || c.status === status);
-    return f.sort(sort === "behind" ? (a, b) => b.behindPct - a.behindPct : (a, b) => a.behindPct - b.behindPct);
+    return [...f].sort(sort === "code" ? (a, b) => a.code.localeCompare(b.code) : sort === "behind" ? (a, b) => b.behindPct - a.behindPct : (a, b) => a.behindPct - b.behindPct);
   }, [sort, status]);
   const shown = all ? list : list.slice(0, 12);
   return (
@@ -145,12 +145,12 @@ export function CliffView() {
             <Legend terms={["RRF"]} />
             <label className="t-label flex h-11 items-center gap-2 text-ink-2">Status
               <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
-                <option value="ALL">All</option><option value="BEHIND">Behind</option><option value="ON TRACK">On track</option><option value="AHEAD">Ahead</option>
+                <option value="ALL">All</option><option value="FAR BEHIND">Far behind</option><option value="BEHIND">Behind</option><option value="ON TRACK">On track</option><option value="AHEAD">Ahead</option>
               </select>
             </label>
             <label className="t-label flex h-11 items-center gap-2 text-ink-2">Sort
               <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
-                <option value="behind">Most behind</option><option value="az">Least behind</option>
+                <option value="code">Country code</option><option value="behind">Most behind</option><option value="az">Least behind</option>
               </select>
             </label>
           </div>
