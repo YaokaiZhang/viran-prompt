@@ -3,33 +3,73 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/app/AppShell";
 import { FACTS } from "@/data/facts";
 
-/** The test split: twelve months of Viran's data, cut in two. The model only ever sees the left part. */
-function Split({ b }: { b: Backtest }) {
-  const months = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+
+/** The rolling test as a staircase: one row per cut-off. Black = seen, hatched = hidden, green = the month scored. */
+function Staircase({ b }: { b: Backtest }) {
+  const first = MONTHS.indexOf(b.monthly[0].cutoff.split(" ")[1]);
+  const lead = b.rolling.lead_months;
   return (
     <div className="w-full">
-      <div className="mb-2 grid grid-cols-2 gap-0">
-        <span className="t-meta text-ink">The model learns from · {b.train.from} – {b.train.to}</span>
-        <span className="t-meta text-right text-ink-2">Hidden from it · {b.test.from} – {b.test.to}</span>
+      <div className="mb-2 grid grid-cols-[96px_1fr] gap-3">
+        <span className="t-meta text-mute">Cut-off</span>
+        <div className="grid grid-cols-12">{MONTHS.map((m) => <span key={m} className="t-meta text-center text-mute">{m}</span>)}</div>
       </div>
-      <div className="relative grid h-10 grid-cols-12">
-        <span className="col-span-6 bg-ink" />
-        <span className="col-span-6 border border-dashed border-ghost" style={{ backgroundImage: WAIT_HATCH }} />
-        <span className="absolute -top-3 -bottom-3 left-1/2 w-0.5 -translate-x-1/2 bg-stop" aria-hidden="true" />
+      <ol className="flex flex-col gap-1.5">
+        {b.monthly.map((m, i) => {
+          const cut = first + i;
+          return (
+            <li key={m.month} className="grid grid-cols-[96px_1fr] items-center gap-3">
+              <span className="t-meta text-stop">{m.cutoff}</span>
+              <div className="grid h-6 grid-cols-12 gap-px">
+                {MONTHS.map((mm, j) => (
+                  <span key={mm} className={j < cut ? "bg-ink" : j === cut + lead ? "border-2 border-flow-bright" : "border border-dashed border-ghost"}
+                    style={j >= cut && j !== cut + lead ? { backgroundImage: WAIT_HATCH } : undefined} />
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="t-meta mt-4 flex flex-wrap gap-x-6 gap-y-2 text-ink-2">
+        <span className="inline-flex items-center gap-2"><span className="inline-block size-3 bg-ink" />Seen by Drawdown</span>
+        <span className="inline-flex items-center gap-2"><span className="inline-block size-3 border border-dashed border-ghost" style={{ backgroundImage: WAIT_HATCH }} />Hidden from it</span>
+        <span className="inline-flex items-center gap-2"><span className="inline-block size-3 border-2 border-flow-bright" />Month scored, {lead} months after the cut-off</span>
       </div>
-      <div className="mt-2 grid grid-cols-12">
-        {months.map((m) => <span key={m} className="t-meta text-center text-mute">{m}</span>)}
-      </div>
-      <p className="t-meta mt-3 text-center text-stop">Cut-off · {b.cutoff}</p>
+    </div>
+  );
+}
+
+/** One column per scored month, both Drawdown and the naive guess. Empty until measured. */
+function Monthly({ b }: { b: Backtest }) {
+  return (
+    <div className="grid grid-cols-6 gap-3">
+      {b.monthly.map((m) => (
+        <div key={m.month} className="flex flex-col gap-2">
+          <div className="flex h-40 items-end gap-1.5">
+            {[{ v: m.drawdown_pct, strong: true }, { v: m.baseline_pct, strong: false }].map((x, j) => (
+              <span key={j} className="relative block h-full flex-1">
+                {x.v === null
+                  ? <span className="absolute inset-0 border border-dashed border-ghost" style={{ backgroundImage: WAIT_HATCH }} />
+                  : <span className={`absolute inset-x-0 bottom-0 ${x.strong ? "bg-ink" : "bg-ghost"}`} style={{ height: `${x.v}%` }} />}
+              </span>
+            ))}
+          </div>
+          <span className="t-meta text-ink">{m.month}</span>
+          <span className={`t-meta ${m.drawdown_pct === null ? "text-mute" : "mono"}`}>{m.drawdown_pct === null ? "Awaiting" : `${m.drawdown_pct}% vs ${m.baseline_pct}%`}</span>
+        </div>
+      ))}
     </div>
   );
 }
 
 type Pair = { baseline: number | null; drawdown: number | null };
 type Backtest = {
-  status: string; cutoff: string; train: { from: string; to: string }; test: { from: string; to: string };
+  status: string;
+  rolling: { data_from: string; first_cutoff: string; last_cutoff: string; lead_months: number };
+  monthly: { month: string; cutoff: string; drawdown_pct: number | null; baseline_pct: number | null }[];
   headline: { min_lead_months: number; drawdown_pct: number | null; baseline_pct: number | null };
-  tenders_in_test: number | null; hit_rate: Pair; brier_skill: number | null;
+  tenders_scored: number | null; hit_rate: Pair; brier_skill: number | null;
   precision_at_k: ({ k: number } & Pair)[]; new_pair_lift: Pair;
 };
 
@@ -73,9 +113,9 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
   const b = backtest;
   const done = b.status !== "pending";
   const steps = [
-    { n: "01", title: "Hide the recent months", body: `The model only sees tenders and signals up to ${b.cutoff}. Everything after is hidden.`, state: "done" as const },
-    { n: "02", title: "Forecast them", body: `It forecasts which buyers will tender in ${b.test.from} – ${b.test.to}. So does a simple "same as last year" guess.`, state: done ? ("done" as const) : ("next" as const) },
-    { n: "03", title: "Check what happened", body: `Both are checked against the tenders that really appeared in Viran's data.`, state: done ? ("done" as const) : ("todo" as const) },
+    { n: "01", title: "Pick a cut-off", body: `Start at ${b.rolling.first_cutoff}. Drawdown only sees tenders and signals up to that day. Everything after is hidden.`, state: "done" as const },
+    { n: "02", title: "Forecast, then check", body: `It flags tenders ahead. ${b.rolling.lead_months} months later we check them against what really appeared. So does a simple "same as last year" guess.`, state: done ? ("done" as const) : ("next" as const) },
+    { n: "03", title: "Learn, move a month", body: `It re-weights its signals from what it missed, then the cut-off moves forward one month. Repeat until ${b.rolling.last_cutoff}.`, state: done ? ("done" as const) : ("todo" as const) },
   ];
   return (
     <>
@@ -85,7 +125,7 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
         right={
           <div className="max-w-[46ch] md:text-right">
             <p className={`t-meta inline-flex h-6 items-center border px-2 ${done ? "border-ink text-ink" : "border-ink-2 text-ink-2"}`}>{done ? "Results in" : "Results: not in yet"}</p>
-            <p className="t-body mt-3 text-ink-2">Tested on months the model never saw. No result is shown until it is measured.</p>
+            <p className="t-body mt-3 text-ink-2">Replayed a month at a time on data Drawdown had not seen. No result is shown until it is measured.</p>
           </div>
         }
       />
@@ -108,11 +148,25 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
 
       <section aria-labelledby="split-title" className="border-t border-ink">
         <div className="page grid gap-10 py-8 md:py-10 lg:grid-cols-12 lg:items-center lg:gap-6">
-          <div className="flex flex-col gap-4 lg:col-span-5">
-            <h2 id="split-title" className="t-display-sm">Tested on the past</h2>
-            <p className="t-lead max-w-[46ch] text-ink-2">We pretend it is {b.cutoff}. The model forecasts the six months after, then we compare with what really happened. It can&apos;t peek: those months are hidden from it.</p>
+          <div className="flex flex-col gap-4 lg:col-span-4">
+            <h2 id="split-title" className="t-display-sm">Replayed month by month</h2>
+            <p className="t-lead max-w-[42ch] text-ink-2">We pretend it is {b.rolling.first_cutoff}, then step forward one month at a time. Each step, Drawdown can&apos;t peek past the cut-off, and it learns from what it got wrong.</p>
           </div>
-          <div className="lg:col-span-7 lg:border-l lg:border-line lg:pl-12"><Split b={b} /></div>
+          <div className="lg:col-span-8 lg:border-l lg:border-line lg:pl-12"><Staircase b={b} /></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="monthly-title" className="border-t border-ink">
+        <div className="page grid gap-8 py-8 md:py-10 lg:grid-cols-12 lg:gap-6">
+          <div className="flex flex-col gap-3 lg:col-span-4">
+            <h2 id="monthly-title" className="t-h3">Does it get better each month?</h2>
+            <p className="t-body max-w-[40ch] text-ink-2">Each month&apos;s tenders that Drawdown flagged at least {b.rolling.lead_months} months ahead. If learning from misses works, the black bars climb and pull away from the grey.</p>
+            <p className="t-meta flex flex-wrap gap-x-4 gap-y-1 text-ink-2">
+              <span className="inline-flex items-center gap-2"><span className="inline-block size-3 bg-ink" />Drawdown</span>
+              <span className="inline-flex items-center gap-2"><span className="inline-block size-3 bg-ghost" />Naive guess · same as last year</span>
+            </p>
+          </div>
+          <div className="lg:col-span-8 lg:pl-12"><Monthly b={b} /></div>
         </div>
       </section>
 
@@ -127,7 +181,7 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
           </div>
           <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
             <Measure n="01 · Headline" question="Did we see it coming?" tech={`Hit rate, ≥${b.headline.min_lead_months}-month lead`}
-              what={<>Share of the hidden tenders we had flagged at least {b.headline.min_lead_months} months before they appeared.</>}>
+              what={<>Across all six months: share of tenders we had flagged at least {b.headline.min_lead_months} months before they appeared.</>}>
               <Bar label="Drawdown" v={b.headline.drawdown_pct} max={100} fmt={pct} strong />
               <Bar label="Naive guess" v={b.headline.baseline_pct} max={100} fmt={pct} />
             </Measure>

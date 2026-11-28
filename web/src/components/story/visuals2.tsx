@@ -104,85 +104,86 @@ export function ElectionClock({ clock }: { clock: Clock }) {
   );
 }
 
-/* ------------------------------------------------------------------ 08 · proof: train before a cut-off, test on the months after (empty until measured) */
+/* ------------------------------------------------------------------ 08 · proof: a rolling cut-off, scored month by month (empty until measured) */
 const MONTHS = ["DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV"];
-const CUT = 6; // index of the first hidden month (Jun 2026)
+const FIRST_CUT = 3; // 1 Mar 2026
+const STEPS = 6; // cut-offs Mar..Aug, scored months Jun..Nov
+const LEAD = 3;
 
 export function ProofLoop({ clock }: { clock: Clock }) {
   const ph = usePhone();
   const t = useT(clock, 12.4, 10.5);
   const fade = 1 - seg(t, 11.6, 12.3);
-  const H = backtest.headline;
-  const dd = H.drawdown_pct as number | null, bl = H.baseline_pct as number | null;
+  const monthly = backtest.monthly as { month: string; cutoff: string; drawdown_pct: number | null; baseline_pct: number | null }[];
   const G = ph
-    ? { x0: 16, x1: 384, bar: 92, bh: 26, arc: 214, slot: { x: 16, y: 262, w: 368, h: 270 } }
-    : { x0: 40, x1: 760, bar: 112, bh: 34, arc: 256, slot: { x: 40, y: 312, w: 720, h: 288 } };
+    ? { x0: 16, x1: 384, bar: 96, bh: 24, chart: { y: 250, h: 230 } }
+    : { x0: 40, x1: 760, bar: 112, bh: 32, chart: { y: 286, h: 280 } };
   const mw = (G.x1 - G.x0) / 12;
-  const xc = G.x0 + CUT * mw;
-  const L = G.slot;
-  const seen = easeOut(seg(t, 0.2, 1.4));
-  const cut = easeOut(seg(t, 1.4, 1.9));
-  const hidden = easeOut(seg(t, 1.9, 2.6));
-  const arc = sm(seg(t, 2.6, 3.4));
-  const slot = easeOut(seg(t, 3.4, 4.0));
-  const bars = [
-    { label: "DRAWDOWN", v: dd, strong: true },
-    { label: "NAIVE GUESS · SAME AS LAST YEAR", v: bl, strong: false },
-  ];
-  const trackX = L.x + 20, trackW = L.w - 40 - (ph ? 70 : 110);
-  const sx = G.x0 + CUT * mw * 0.55, ex = xc + (G.x1 - xc) * 0.5, top = G.bar + G.bh + 32;
-  const arcPath = `M${r2(sx)} ${top} C ${r2(sx)} ${G.arc}, ${r2(ex)} ${G.arc}, ${r2(ex)} ${top + 6}`;
+  const mx = (i: number) => G.x0 + i * mw;
+  const intro = easeOut(seg(t, 0.1, 0.8));
+  // the cut-off steps forward one month at a time
+  const stepT = (t - 1.0) / 1.15;
+  const step = Math.max(0, Math.min(STEPS - 1, Math.floor(stepT)));
+  const within = easeInOut(seg(stepT - step, 0, 0.35));
+  const move = stepT >= 0 && step < STEPS - 1 ? easeInOut(seg(stepT - step, 0.65, 1)) : 0;
+  const cutPos = FIRST_CUT + (stepT < 0 ? 0 : step + move);
+  const k = Math.floor(cutPos + 1e-6);
+  const xc = mx(cutPos);
+  const scored = Math.min(STEPS - 1, step); // index into monthly
+  const xs = mx(k + LEAD);
+  const C0 = G.chart, cy0 = C0.y + 56, cy1 = C0.y + C0.h - 64;
+  const yv = (v: number) => cy1 - (cy1 - cy0) * (v / 100);
+  const dd = monthly.map((m) => m.drawdown_pct), bl = monthly.map((m) => m.baseline_pct);
+  const line = (vals: (number | null)[]) => vals.map((v, i) => (v == null || i > scored ? null : `${r2(mx(FIRST_CUT + LEAD + i) + mw / 2)},${r2(yv(v))}`)).filter(Boolean).join(" ");
   return (
-    <Stage label={`Tested on the past: the model learns only from ${backtest.train.from} to ${backtest.train.to}, forecasts ${backtest.test.from} to ${backtest.test.to}, and is checked against what really happened and against a "same as last year" guess. ${dd == null ? "Results are not in yet." : ""}`}>
+    <Stage label={`A rolling test. At each cut-off Drawdown only sees data up to that date. Tenders published ${LEAD} months later are scored, then the cut-off moves forward one month and Drawdown re-weights its signals from what it got wrong. Scored months: ${monthly[0].month} to ${monthly[STEPS - 1].month}. ${dd.every((v) => v == null) ? "Results are not in yet." : ""}`}>
       <g opacity={fade}>
-        {/* 1 · the months the model may learn from */}
-        <T x={G.x0} y={G.bar - 14} size={ph ? 10 : 12} weight={500}>{ph ? "MODEL LEARNS FROM" : `LEARNS FROM · ${backtest.train.from.toUpperCase()} – ${backtest.train.to.toUpperCase()}`}</T>
-        <rect x={G.x0} y={G.bar} width={r2(CUT * mw * seen)} height={G.bh} fill={C.ink} />
-        {/* 2 · the cut-off */}
-        <g opacity={cut}>
-          <line x1={xc} x2={xc} y1={r2(G.bar - 6 + 6 * (1 - cut))} y2={G.bar + G.bh + 8} stroke={C.stop} strokeWidth={2} />
-          <T x={xc} y={G.bar - 44} textAnchor="middle" size={ph ? 10 : 12} weight={500} fill={C.stop}>{`CUT-OFF · ${backtest.cutoff.toUpperCase()}`}</T>
+        <g opacity={intro}>
+          <T x={G.x0} y={G.bar - 14} size={ph ? 10 : 12} weight={500}>{ph ? "SEEN" : "WHAT DRAWDOWN HAS SEEN"}</T>
+          <T x={G.x1} y={G.bar - 14} textAnchor="end" size={ph ? 10 : 12} weight={500} fill={C.ink2}>{ph ? "HIDDEN" : "HIDDEN FROM IT"}</T>
+          <rect x={G.x0} y={G.bar} width={r2(xc - G.x0)} height={G.bh} fill={C.ink} />
+          <rect x={r2(xc)} y={G.bar} width={r2(G.x1 - xc)} height={G.bh} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" />
+          {MONTHS.map((m, i) => (ph && i % 2 === 1 ? null : (
+            <T key={m} x={r2(mx(i) + mw / 2)} y={G.bar + G.bh + 18} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.mute}>{m}</T>
+          )))}
+          {/* the month being scored, 3 months past the cut-off */}
+          {stepT >= 0 && (
+            <g opacity={within}>
+              <rect x={r2(xs + 2)} y={G.bar + 2} width={r2(mw - 4)} height={G.bh - 4} fill="none" stroke={C.flowB} strokeWidth={2.5} />
+              <path d={`M${r2(xc)} ${G.bar + G.bh + 30} H${r2(xs + mw / 2)} V${G.bar + G.bh + 24}`} fill="none" stroke={C.flow} strokeWidth={1.2} strokeDasharray="3 3" />
+              <T x={r2((xc + xs + mw / 2) / 2)} y={G.bar + G.bh + 46} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.flow}>{`${LEAD} MONTHS AHEAD`}</T>
+            </g>
+          )}
+          <line x1={r2(xc)} x2={r2(xc)} y1={G.bar - 6} y2={G.bar + G.bh + 30} stroke={C.stop} strokeWidth={2} />
+          <T x={r2(xc)} y={G.bar - 44} textAnchor="middle" size={ph ? 10 : 12} weight={500} fill={C.stop}>{`CUT-OFF · ${monthly[Math.min(STEPS - 1, Math.max(0, k - FIRST_CUT))].cutoff.toUpperCase()}`}</T>
         </g>
-        {/* 3 · the months hidden from it */}
-        <g opacity={hidden}>
-          <rect x={xc} y={G.bar} width={r2((G.x1 - xc) * hidden)} height={G.bh} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" />
-          <T x={G.x1} y={G.bar - 14} textAnchor="end" size={ph ? 10 : 12} weight={500} fill={C.ink2}>{ph ? "HIDDEN FROM IT" : `HIDDEN FROM IT · ${backtest.test.from.toUpperCase()} – ${backtest.test.to.toUpperCase()}`}</T>
-        </g>
-        {MONTHS.map((m, i) => (ph && i % 2 === 1 ? null : (
-          <T key={m} x={r2(G.x0 + (i + 0.5) * mw)} y={G.bar + G.bh + 20} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.mute} opacity={i < CUT ? seen : hidden}>{m}</T>
-        )))}
-        {/* 4 · forecast across the cut-off */}
-        <g opacity={arc}>
-          <path d={arcPath} fill="none" stroke={C.ink} strokeWidth={1.4} pathLength={1} style={{ strokeDasharray: `${r2(arc)} 1` }} />
-          <path d={`M${r2(ex - 6)} ${top + 14} L${r2(ex)} ${top + 4} L${r2(ex + 6)} ${top + 14}`} fill="none" stroke={C.ink} strokeWidth={1.4} opacity={seg(arc, 0.9, 1)} />
-          <T x={r2((sx + ex) / 2)} y={G.arc + 20} textAnchor="middle" size={ph ? 10 : 11.5} fill={C.ink2}>{ph ? "FORECAST THE HIDDEN MONTHS" : "BOTH FORECAST THE HIDDEN MONTHS, THEN WE CHECK"}</T>
-        </g>
-        {/* 5 · the score: deliberate empty slots until the backtest fills them */}
-        <g opacity={slot}>
-          <rect x={L.x} y={L.y} width={L.w} height={L.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
-          <T x={L.x + 20} y={L.y + 34} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{`Hidden tenders we flagged ≥ ${H.min_lead_months} months ahead`}</T>
-          <T x={L.x + 20} y={L.y + 58} size={11} fill={C.ink2}>{dd == null ? "RESULT NOT IN YET · NO NUMBER UNTIL IT IS MEASURED" : "RESULT"}</T>
-          <T x={L.x + 20} y={L.y + L.h - 20} size={10.5} fill={C.ink2}>{ph ? `ON VIRAN'S ${FACTS.viran.tenders.toLocaleString("en-US")} TENDERS` : `CHECKED AGAINST THE TENDERS THAT REALLY APPEARED · VIRAN'S ${FACTS.viran.tenders.toLocaleString("en-US")} TENDERS`}</T>
-          {bars.map((b, j) => {
-            const y = L.y + (ph ? 96 : 92) + j * (ph ? 66 : 60);
-            const k = 0.3 + 0.7 * easeOut(seg(t, 3.4 + j * 0.1, 4.2 + j * 0.1));
+
+        {/* the score, month by month: deliberate empty slots until measured */}
+        <g opacity={easeOut(seg(t, 0.6, 1.2))}>
+          <rect x={G.x0} y={C0.y} width={G.x1 - G.x0} height={C0.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
+          <T x={G.x0 + 18} y={C0.y + 30} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? `Score each month` : `Score each month: that month's tenders flagged ≥ ${LEAD} months ahead`}</T>
+          <T x={G.x0 + 18} y={C0.y + C0.h - 16} size={10.5} fill={C.ink2}>{ph ? "THEN IT RE-WEIGHTS ITS SIGNALS" : "AFTER EACH MONTH IT RE-WEIGHTS ITS SIGNALS FROM WHAT IT MISSED, THEN THE CUT-OFF MOVES ON"}</T>
+          {dd.every((v) => v == null) && !ph && <>
+            <T x={G.x0 + 18} y={cy0 + 10} size={11} fill={C.ink2}>RESULTS NOT IN YET</T>
+            <T x={G.x0 + 18} y={cy0 + 28} size={10.5} fill={C.mute}>NO NUMBER UNTIL IT IS MEASURED</T>
+            <T x={G.x0 + 18} y={cy1 - 18} size={10.5} fill={C.ink2}>LOOK FOR: BLACK LINE CLIMBING</T>
+            <T x={G.x0 + 18} y={cy1} size={10.5} fill={C.mute}>ABOVE THE &apos;SAME AS LAST YEAR&apos; GUESS</T>
+          </>}
+          <T x={mx(FIRST_CUT + LEAD) - 8} y={cy0 + 4} textAnchor="end" size={10} fill={C.mute}>100%</T>
+          <T x={mx(FIRST_CUT + LEAD) - 8} y={cy1 + 4} textAnchor="end" size={10} fill={C.mute}>0%</T>
+          {monthly.map((m, i) => {
+            const x = mx(FIRST_CUT + LEAD + i);
+            const on = stepT >= 0 && i <= scored;
+            const empty = m.drawdown_pct == null;
             return (
-              <g key={b.label}>
-                <T x={trackX} y={y} size={11} fill={b.strong ? C.ink : C.ink2} weight={b.strong ? 500 : 400}>{b.label}</T>
-                {b.v == null ? (
-                  <>
-                    <rect x={trackX} y={y + 10} width={r2(trackW * k)} height={20} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" strokeWidth={1} />
-                    <T x={L.x + L.w - 20} y={y + 25} textAnchor="end" size={11} fill={C.mute} opacity={k}>AWAITING</T>
-                  </>
-                ) : (
-                  <>
-                    <rect x={trackX} y={y + 10} width={r2(trackW * (b.v / 100) * k)} height={20} fill={b.strong ? C.ink : C.ghost} />
-                    <T x={L.x + L.w - 20} y={y + 26} textAnchor="end" size={16} weight={500} track={false}>{`${b.v}%`}</T>
-                  </>
-                )}
+              <g key={m.month}>
+                <rect x={r2(x + 4)} y={cy0} width={r2(mw - 8)} height={cy1 - cy0} fill={empty ? "url(#hatch-wait)" : "none"} stroke={on ? C.ink2 : C.ghost} strokeDasharray="4 3" opacity={on ? 1 : 0.5} />
+                <T x={r2(x + mw / 2)} y={cy1 + 16} textAnchor="middle" size={ph ? 9 : 10.5} fill={on ? C.ink : C.mute}>{MONTHS[FIRST_CUT + LEAD + i]}</T>
               </g>
             );
           })}
+          {line(bl) && <polyline points={line(bl)} fill="none" stroke={C.ghost} strokeWidth={2} />}
+          {line(dd) && <polyline points={line(dd)} fill="none" stroke={C.ink} strokeWidth={2.5} />}
         </g>
       </g>
     </Stage>

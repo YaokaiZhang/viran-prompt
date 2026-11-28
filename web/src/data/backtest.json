@@ -1,22 +1,58 @@
 {
   "status": "pending",
   "note": "Filled by the backtest job. Every null renders as an intentional empty slot; numbers drop in without UI changes.",
-  "cutoff": "1 Jun 2026",
-  "train": {
-    "from": "Dec 2025",
-    "to": "May 2026"
+  "rolling": {
+    "_definition": "Walk-forward test. At each cut-off Drawdown only sees data up to that date and flags tenders ahead; tenders published lead_months later are scored; then the cut-off moves forward one month and Drawdown re-weights its signals using what it got wrong.",
+    "data_from": "Dec 2025",
+    "first_cutoff": "1 Mar 2026",
+    "last_cutoff": "1 Aug 2026",
+    "lead_months": 3
   },
-  "test": {
-    "from": "Jun 2026",
-    "to": "Nov 2026"
-  },
+  "monthly": [
+    {
+      "month": "Jun 2026",
+      "cutoff": "1 Mar 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    },
+    {
+      "month": "Jul 2026",
+      "cutoff": "1 Apr 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    },
+    {
+      "month": "Aug 2026",
+      "cutoff": "1 May 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    },
+    {
+      "month": "Sep 2026",
+      "cutoff": "1 Jun 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    },
+    {
+      "month": "Oct 2026",
+      "cutoff": "1 Jul 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    },
+    {
+      "month": "Nov 2026",
+      "cutoff": "1 Aug 2026",
+      "drawdown_pct": null,
+      "baseline_pct": null
+    }
+  ],
   "headline": {
-    "_definition": "Share of tenders published in the test months that Drawdown had flagged at least min_lead_months before publication, using only data from before the cut-off, vs the 'same as last year' baseline.",
+    "_definition": "Across all scored months: share of tenders Drawdown had flagged at least min_lead_months before publication, using only data before each cut-off, vs the 'same as last year' baseline.",
     "min_lead_months": 3,
     "drawdown_pct": null,
     "baseline_pct": null
   },
-  "tenders_in_test": null,
+  "tenders_scored": null,
   "hit_rate": {
     "baseline": null,
     "drawdown": null

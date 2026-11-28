@@ -128,9 +128,9 @@ export function Story() {
         legend={<><L k="green">€ you can expect to win</L><L k="stop">Expected loss: the money is gone</L></>}
         visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
       <Chapter id="ch-8" index={8} kicker="Proof" title={"Tested on\nthe past."}
-        sentence="We train only on data before a cut-off date, forecast the months after, and check against what really happened and a simple 'same as last year' guess."
+        sentence="We replay the past a month at a time. Drawdown only sees data up to a cut-off, its forecasts are checked against what really happened, and it learns from its misses before the next month."
         note="Results not in yet"
-        legend={<><L k="black">Months the model learns from</L><span>Hatched = hidden from the model / result not measured yet</span></>}
+        legend={<><L k="black">Data Drawdown has seen</L><L k="green">Month being scored</L><span>Hatched = hidden / not measured yet</span></>}
         visual={(c) => <ProofLoop clock={c} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
