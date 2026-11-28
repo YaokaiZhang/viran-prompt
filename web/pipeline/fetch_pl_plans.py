@@ -183,7 +183,7 @@ def match_plans(pl):
         llm = pd.read_parquet(LLM)
         if {"bkey", "relation"} <= set(llm.columns):
             llm = llm[llm["relation"].isin(["same", "department"])]
-            ncol = next((c for c in ("plan_name", "candidate_name", "name", "org_name", "organizationName") if c in llm.columns), None)
+            ncol = next((c for c in ("ext_name", "plan_name", "candidate_name", "name", "org_name", "organizationName") if c in llm.columns), None)
             nipcol = next((c for c in ("nip", "candidate_nip", "national_id") if c in llm.columns), None)
             todo = pl["bkey"].isna()
             if nipcol:
