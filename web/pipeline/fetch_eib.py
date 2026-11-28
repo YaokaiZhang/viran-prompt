@@ -12,6 +12,7 @@ The project sheet names organisations only; it holds no contact persons.
 
     python web/pipeline/fetch_eib.py            # ~5 min the first time, seconds after
 """
+import html
 import json
 import os
 import re
@@ -33,12 +34,16 @@ KEEP = EU_EEA | {"GB"}
 LUX = ZoneInfo("Europe/Luxembourg")  # EIB stores dates as local midnight in epoch ms
 HEADERS = {"User-Agent": "drawdown-pipeline/1.0", "Accept": "application/json"}
 
-# Procurement paragraph -> is the promoter itself bound by the EU public procurement directives?
-PUBLIC_RX = re.compile(r"(promoter|beneficiar\w*|borrower|municipalit\w*|city|region)\s+(is|are)\s+(a\s+)?"
-                       r"(subject to|bound by|contracting (authorit|entit))|"
-                       r"(is|are)\s+(a\s+)?contracting (authorit|entit)", re.I)
-NOT_PUBLIC_RX = re.compile(r"(is|are)\s+not\s+(subject to|bound by|a contracting)", re.I)
-
+# Procurement paragraph -> who buys: the promoter under the EU directives ("public"), a private firm outside them
+# ("private"), or final beneficiaries of an intermediated / framework / fund operation ("intermediated").
+PRIVATE_RX = re.compile(r"private (company|companies|entit|sector|promoter|operator|corporat)|not (being )?subject to|"
+                        r"not (having )?(the |a )?status of a? ?contracting|not covered by|does not have the status", re.I)
+INTERMEDIATED_RX = re.compile(r"final beneficiar|sub-?(loan|project|borrower)|intermediar|investment guidelines|"
+                              r"underlying (investment|project)|projects financed under this operation|"
+                              r"bénéficiaires finaux|schemes", re.I)
+PUBLIC_RX = re.compile(r"tender\w* in accordance with|is subject to the (public procurement|eu)|contracting (authorit|entit)|"
+                       r"public (administration|entity|body|sector entity)|procurement (directive|legislation|regime|rules|provisions)|"
+                       r"directives? 20\d\d/(17|18|24|25)|guide to procurement|march\w*s publics|appel d.offres", re.I)
 
 def get(url, timeout=120, tries=4):
     for i in range(tries):
@@ -100,12 +105,20 @@ def details(pid):
     return pid, loan, proj
 
 
-def public_flag(text):
-    if not text:
+def clean(s):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
+
+
+def procurement_regime(text):
+    if not isinstance(text, str) or not text:
         return None
-    if NOT_PUBLIC_RX.search(text):
-        return False
-    return bool(PUBLIC_RX.search(text))
+    if PRIVATE_RX.search(text):
+        return "private"
+    if INTERMEDIATED_RX.search(text):
+        return "intermediated"
+    if PUBLIC_RX.search(text):
+        return "public"
+    return "other"
 
 
 def main():
@@ -146,27 +159,26 @@ def main():
     def p(pid, k):
         return info.get(pid, {}).get(k)
 
-    df["promoter"] = [(p(i, "promoter") or "").strip() or None for i in df.project_id]
+    df["promoter"] = [clean(p(i, "promoter"))[:300] or None for i in df.project_id]
     df["project_status"] = [(p(i, "status") or {}).get("value") for i in df.project_id]
     df["approved"] = [day(p(i, "approvalDate")) for i in df.project_id]
     df["published"] = [day(p(i, "releaseDate")) for i in df.project_id]
-    df["procurement"] = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", p(i, "procurement") or "")).strip()[:400] or None
-                         for i in df.project_id]
-    df["promoter_public"] = df["procurement"].map(public_flag)
+    df["procurement"] = [clean(p(i, "procurement"))[:400] or None for i in df.project_id]
+    df["procurement_regime"] = df["procurement"].map(procurement_regime)
     df["eu_eea"] = df["country"].isin(EU_EEA)
     df["url"] = "https://www.eib.org/en/projects/all/" + df["project_id"]
     df["signed"] = pd.to_datetime(df["signed"])
     df["approved"] = pd.to_datetime(df["approved"])
     df["published"] = pd.to_datetime(df["published"])
     cols = ["project_id", "tranche_id", "name", "promoter", "country", "country_name", "eu_eea", "sector", "amount_eur",
-            "signed", "tranche_status", "project_status", "approved", "published", "promoter_public", "procurement", "url"]
+            "signed", "tranche_status", "project_status", "approved", "published", "procurement_regime", "procurement", "url"]
     df = df[cols].sort_values(["signed", "project_id", "tranche_id"], na_position="last").reset_index(drop=True)
     out = os.path.join(CACHE_DIR, "eib_loans.parquet")
     df.to_parquet(out, index=False)
     print(f"wrote {out}: {len(df)} tranches, {df.project_id.nunique()} projects, "
           f"EUR {df.amount_eur.sum() / 1e9:.1f} bn, promoter known for {df.promoter.notna().mean():.0%}, "
-          f"tranche id matched for {df.tranche_id.notna().mean():.0%}, public promoter flag true for "
-          f"{df.drop_duplicates('project_id').promoter_public.eq(True).sum()} projects")
+          f"tranche id matched for {df.tranche_id.notna().mean():.0%}; projects by procurement regime: "
+          f"{df.drop_duplicates('project_id').procurement_regime.value_counts(dropna=False).to_dict()}")
 
 
 if __name__ == "__main__":
