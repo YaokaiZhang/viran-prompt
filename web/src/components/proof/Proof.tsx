@@ -331,7 +331,7 @@ function WhereWeHaveData() {
           {t && <CoverageTable p={t} caption={`2026 check · cut-offs ${range(t.cutoffs)}`} />}
         </div>
         <ul className="mt-6 flex max-w-[90ch] flex-col gap-2 text-[14px] leading-snug text-ink-2">
-          <li>Precision does not move: Drawdown only ever ranks pairs with a notice in the last 5 years, so every flag is already in the covered set. Setting uncovered calls aside only shrinks the number of calls it could have caught, so recall rises. Rows in black change; grey rows are identical by construction.</li>
+          <li>Precision does not move: Drawdown only ever ranks pairs with a notice in the last 5 years, so every flag is already in the covered set. Setting uncovered calls aside only shrinks the number of calls it could have caught, so recall rises. Only the rows on calls with data, calls caught and AP counting every call can differ; the rest are identical by construction.</li>
           <li>{COVERAGE.limits}</li>
         </ul>
       </div>
