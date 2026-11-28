@@ -7,7 +7,7 @@
   "horizon_months": 24,
   "forecasts": [
     { "buyer": "fr-n-0412", "category": "IT advisory services", "window": "2027-01/2027-04", "p": 0.71 },
-    { "buyer": "tallinn", "category": "Road works", "window": "2027-02/2027-08", "p": 0.64 },
+    { "buyer": "lv-r-0233", "category": "Road resurfacing", "window": "2027-02/2027-08", "p": 0.64 },
     { "buyer": "es-r-0217", "category": "Cleaning services", "window": "2027-03/2027-06", "p": 0.58 },
     { "buyer": "it-p-1180", "category": "School furniture", "window": "2027-01/2027-03", "p": 0.66 },
     { "buyer": "de-k-0533", "category": "Facility management", "window": "2027-05/2027-09", "p": 0.42 },

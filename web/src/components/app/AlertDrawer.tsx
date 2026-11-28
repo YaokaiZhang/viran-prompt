@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Alert } from "@/data/sim";
 import { SignalTag } from "@/components/shared/Signal";
+import { Term } from "@/components/shared/Term";
 import { Gauge } from "@/components/shared/bits";
 import { eur } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/hooks";
 
-/** EV decomposition (432x180). Square-root scale so the small terms stay visible. */
+/** EV as a horizontal funnel: 6 rows, linear scale, each step drawn 120ms after the previous. */
 export function EVWaterfall({ a }: { a: Alert }) {
   const reduced = useReducedMotion();
   const [go, setGo] = useState(false);
@@ -17,55 +18,39 @@ export function EVWaterfall({ a }: { a: Alert }) {
     return () => cancelAnimationFrame(id);
   }, [a.id]);
   const v0 = a.value, v1 = v0 * a.margin, v2 = v1 * a.pWin, v3 = v2 * a.pTender, v4 = a.ev;
-  const steps = [
-    { op: "", term: "VALUE", from: 0, to: v0 },
-    { op: "×", term: "MARGIN", from: v0, to: v1 },
-    { op: "×", term: "P(WIN)", from: v1, to: v2 },
-    { op: "×", term: "P(TENDER)", from: v2, to: v3 },
-    { op: "−", term: "BID COST", from: v3, to: v4 },
-    { op: "=", term: "EV", from: 0, to: v4 },
+  const rows = [
+    { label: "VALUE", v: v0 },
+    { label: `× MARGIN ${Math.round(a.margin * 100)}%`, v: v1 },
+    { label: `× P(WIN) ${Math.round(a.pWin * 100)}%`, v: v2 },
+    { label: `× P(T) ${Math.round(a.pTender * 100)}%`, v: v3 },
+    { label: `− BID COST`, v: v4, cost: a.bidCost },
+    { label: "= EV", v: v4, final: true },
   ];
-  const base = 132, maxH = 104;
-  const h = (v: number) => Math.sqrt(Math.max(0, v) / v0) * maxH;
-  const bw = 46, gap = (432 - 12 - bw * 6) / 5;
   return (
-    <svg viewBox="0 0 432 180" width="100%" role="img" aria-label={`Expected value: ${eur(v0)} value × ${Math.round(a.margin * 100)}% margin × ${Math.round(a.pWin * 100)}% win × ${Math.round(a.pTender * 100)}% tender − ${eur(a.bidCost)} bid cost = ${eur(v4)}`}>
-      <text x={432} y={10} textAnchor="end" fontFamily="var(--font-mono)" fontSize="9" letterSpacing="1" fill="#3A3A3A">√ SCALE</text>
-      <line x1={0} x2={432} y1={base} y2={base} stroke="#0A0A0A" strokeWidth={1} />
-      {steps.map((s, i) => {
-        const x = 6 + i * (bw + gap);
-        const top = base - Math.max(h(s.from), h(s.to));
-        const height = Math.max(1.5, Math.abs(h(s.to) - h(s.from)));
-        const last = i === 5;
-        const neg = last && s.to < 0;
-        const fill = last ? (neg ? "url(#hatch-stop)" : "#1DBF73") : i === 0 ? "#0A0A0A" : "#C9C9C9";
+    <div role="img" aria-label={`Expected value: ${eur(v0)} value × ${Math.round(a.margin * 100)}% margin × ${Math.round(a.pWin * 100)}% win × ${Math.round(a.pTender * 100)}% tender − ${eur(a.bidCost)} bid cost = ${eur(v4)}`} className="flex flex-col gap-1.5">
+      {rows.map((r, i) => {
+        const w = Math.max(0.004, Math.abs(r.v) / v0);
+        const neg = r.final && r.v < 0;
         return (
-          <g key={i}>
-            {i > 0 && i < 5 && <line x1={x - gap} x2={x + bw} y1={base - h(s.from)} y2={base - h(s.from)} stroke="#C9C9C9" strokeDasharray="2 2" strokeWidth={1} />}
-            <rect
-              x={x}
-              y={neg ? base : top}
-              width={bw}
-              height={neg ? 8 : height}
-              fill={fill}
-              stroke={neg ? "#D23A1E" : "none"}
-              style={{
-                transformBox: "fill-box",
-                transformOrigin: last ? "bottom" : "top",
-                transform: go || reduced ? "scaleY(1)" : "scaleY(0)",
-                transition: reduced ? "none" : `transform 420ms cubic-bezier(0.22,1,0.36,1) ${i * 120}ms`,
-              }}
-            />
-            <text x={x + bw / 2} y={(neg ? base : top) - 6} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="10" fontWeight={last ? 500 : 400} fill={last ? (neg ? "#D23A1E" : "#0E8A57") : "#0A0A0A"}
-              style={{ opacity: go || reduced ? 1 : 0, transition: reduced ? "none" : `opacity 240ms linear ${i * 120 + 300}ms` }}>
-              {i === 0 ? eur(s.to, 1) : eur(s.to)}
-            </text>
-            <text x={x + bw / 2} y={base + 16} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="10" fill="#3A3A3A">{s.op || " "}</text>
-            <text x={x + bw / 2} y={base + 30} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="8.5" letterSpacing="0.6" fill="#3A3A3A">{s.term}</text>
-          </g>
+          <div key={i} className="grid h-6 grid-cols-[112px_1fr_64px] items-center gap-3" aria-hidden="true">
+            <span className={`t-meta whitespace-nowrap ${r.final ? "text-ink" : "text-ink-2"}`}>{r.label}</span>
+            <span className="relative h-full">
+              <span
+                className={`absolute inset-y-1 left-0 block ${r.final ? (neg ? "hatch-stop border border-stop" : "bg-flow-bright") : "bg-ghost"}`}
+                style={{
+                  width: `${w * 100}%`,
+                  minWidth: 2,
+                  transformOrigin: "left",
+                  transform: go || reduced ? "scaleX(1)" : "scaleX(0)",
+                  transition: reduced ? "none" : `transform 420ms cubic-bezier(0.22,1,0.36,1) ${i * 120}ms`,
+                }}
+              />
+            </span>
+            <span className={`mono text-right text-[13px] ${r.final ? (neg ? "text-stop" : "font-medium text-flow") : ""}`}>{r.cost !== undefined ? `−${eur(r.cost)}` : eur(r.v, i === 0 ? 1 : undefined)}</span>
+          </div>
         );
       })}
-    </svg>
+    </div>
   );
 }
 
@@ -102,7 +87,7 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Alert | null;
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 z-40 bg-ink/15 transition-opacity duration-[420ms] ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-40 bg-paper/60 transition-opacity duration-[420ms] ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
       <div
         ref={panel}
@@ -111,10 +96,11 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Alert | null;
         aria-label={a ? `${a.buyer} detail` : "Alert detail"}
         inert={!open}
         onKeyDown={onKey}
-        className={`fixed z-50 flex flex-col overflow-y-auto bg-paper transition-transform duration-[520ms] ease-[var(--ease-cover)] motion-reduce:transition-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[92svh] max-md:border-t max-md:border-ink md:inset-y-0 md:right-0 md:w-[480px] md:border-l md:border-ink ${open ? "translate-x-0 translate-y-0" : "max-md:translate-y-full md:translate-x-full"}`}
+        className={`fixed z-50 flex flex-col bg-paper transition-transform duration-[520ms] ease-[var(--ease-cover)] motion-reduce:transition-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[92svh] max-md:border-t max-md:border-ink md:inset-y-0 md:right-0 md:w-[480px] md:border-l md:border-ink ${open ? "translate-x-0 translate-y-0" : "max-md:translate-y-full md:translate-x-full"}`}
       >
         {a && (
-          <div key={a.id} className="flex flex-col gap-8 p-6 md:p-8">
+          <>
+          <div key={a.id} className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto p-6 md:p-8">
             <div className="flex items-start justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 {a.signals.map((k) => <SignalTag key={k} k={k} />)}
@@ -127,20 +113,24 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Alert | null;
                 {a.buyer.split(" ").slice(0, -1).join(" ")} <span className="whitespace-nowrap">{a.buyer.split(" ").slice(-1)}</span>
               </h2>
               <p className="t-body mt-2 text-ink-2">{a.category}</p>
+              <p className="mt-4 border-l-2 border-flow pl-3 text-[14px] leading-snug">
+                <span className="t-meta mr-2 text-flow">Why</span>{a.why}
+              </p>
             </div>
             <section aria-label="Expected value">
               <div className="mb-3 flex items-baseline justify-between">
-                <p className="t-meta text-ink-2">Expected value</p>
+                <p className="t-meta text-ink-2"><Term k="EV" align="left">Expected value</Term></p>
                 <p className="t-fig text-flow">{eur(a.ev)}<span className="ml-1 text-[0.6em]" aria-hidden="true">↓</span></p>
               </div>
               <EVWaterfall a={a} />
             </section>
             <section aria-label="Funding pot" className="flex items-center gap-6 border-t border-line pt-6">
-              <div className="w-[140px] shrink-0"><Gauge value={a.pot.spentPct / 100} size={140} sub="POT SPENT" label={`${a.pot.name}: ${a.pot.spentPct}% spent`} /></div>
+              <div className="w-[128px] shrink-0"><Gauge value={a.pot.spentPct / 100} size={128} sub="POT SPENT" label={`${a.pot.name}: ${a.pot.spentPct}% spent`} /></div>
               <div className="min-w-0">
                 <p className="t-meta text-ink-2">Funded by</p>
                 <p className="t-h3 mt-1">{a.pot.name}</p>
-                <p className="mono mt-3 text-[13px]">DEADLINE {a.pot.deadline}</p>
+                <p className="mono mt-3 text-[13px]">{eur(a.pot.balance)} LEFT OF {eur(a.pot.original)}</p>
+                <p className="mono mt-1 text-[13px] text-ink-2">{a.pot.deadline ? (a.pot.deadline.startsWith("ENDS") ? a.pot.deadline : `DEADLINE ${a.pot.deadline}`) : "NO SPEND DEADLINE"}</p>
               </div>
             </section>
             <section aria-label="Do now" className="border-t border-line pt-6">
@@ -159,10 +149,11 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Alert | null;
                 })}
               </ul>
             </section>
-            <Link href={`/ledger/${a.slug}`} className="t-display-sm group flex items-center justify-between border-t border-ink pt-6 text-[32px] hover:opacity-60">
-              Open ledger <span aria-hidden="true" className="transition-transform duration-[240ms] group-hover:translate-x-2">→</span>
-            </Link>
           </div>
+          <Link href={`/ledger/${a.slug}`} className="t-display-sm group flex h-[72px] shrink-0 items-center justify-between border-t border-ink bg-paper px-6 text-[30px] hover:bg-wash md:px-8">
+            Open ledger <span aria-hidden="true" className="transition-transform duration-[240ms] group-hover:translate-x-2">→</span>
+          </Link>
+          </>
         )}
       </div>
     </>

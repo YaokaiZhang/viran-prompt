@@ -61,44 +61,75 @@ function CopyHash({ hash }: { hash: string }) {
   );
 }
 
-/** Pending bar pair: dashed outline, no fill, value "—". Never a fake number. */
-function PendingBar({ label, tone }: { label: string; tone: "ghost" | "ink" }) {
+type Pair = { baseline: number | null; drawdown: number | null };
+type Backtest = {
+  status: string; frozen_at: string; forecasts_frozen: number; window_closes: string | null;
+  tenders_published_in_window: number | null; hit_rate: Pair; brier_skill: number | null;
+  precision_at_k: ({ k: number } & Pair)[]; new_pair_lift: Pair;
+};
+const fmt = (v: number | null, d = 2) => (v === null ? "—" : v.toFixed(d));
+
+/** A value slot: dashed hairline track while pending; a real bar once the backtest JSON has a number. */
+function Slot({ label, v, max = 1, h = 16 }: { label: string; v: number | null; max?: number; h?: number }) {
   return (
-    <div className="grid grid-cols-[150px_1fr_40px] items-center gap-3">
+    <div className="grid grid-cols-[150px_1fr_48px] items-center gap-3">
       <span className="t-meta text-ink-2">{label}</span>
-      <span className={`block h-4 border border-dashed ${tone === "ink" ? "border-ink" : "border-ghost"}`} />
-      <span className="mono text-right">—</span>
+      <span className="relative block" style={{ height: h }}>
+        {v === null
+          ? <span className="absolute inset-0 border border-dashed border-line" />
+          : <span className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${Math.min(100, (v / max) * 100)}%` }} />}
+      </span>
+      <span className="mono text-right">{fmt(v)}</span>
     </div>
   );
 }
 
-function PrecisionAtK() {
+function PrecisionAtK({ rows }: { rows: Backtest["precision_at_k"] }) {
   return (
     <div>
-      <h2 className="t-label">Precision@k</h2>
-      <div className="mt-6 flex h-[180px] items-end gap-6 border-b border-ink" role="img" aria-label="Precision at k = 5, 10, 20, 50: pending backtest">
-        {[5, 10, 20, 50].map((k) => (
-          <div key={k} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-            <span className="mono text-[13px]">—</span>
-            <div className="flex h-[70%] w-full max-w-[64px] items-end gap-1.5">
-              <span className="block h-full flex-1 border border-dashed border-ghost" />
-              <span className="block h-full flex-1 border border-dashed border-ink" />
+      <h3 className="t-label">Precision@k <span className="t-meta ml-2 text-ink-2">share of top-k alerts that became tenders</span></h3>
+      <div className="mt-6 flex h-[120px] items-end gap-6 border-b border-ink" role="img" aria-label="Precision at k = 5, 10, 20, 50: pending backtest">
+        {rows.map((r) => (
+          <div key={r.k} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+            <span className="mono text-[13px]">{fmt(r.drawdown)}</span>
+            <div className="flex w-full max-w-[64px] items-end gap-1.5">
+              {[r.baseline, r.drawdown].map((v, j) => (
+                <span key={j} className={`block flex-1 ${v === null ? "h-1 border border-dashed border-line" : j ? "bg-ink" : "bg-ghost"}`} style={v === null ? undefined : { height: `${v * 100}px` }} />
+              ))}
             </div>
           </div>
         ))}
       </div>
       <div className="mt-2 flex gap-6">
-        {[5, 10, 20, 50].map((k) => <span key={k} className="t-meta flex-1 text-center text-ink-2">k={k}</span>)}
+        {rows.map((r) => <span key={r.k} className="t-meta flex-1 text-center text-ink-2">k={r.k}</span>)}
       </div>
     </div>
   );
 }
 
-/** /proof — the honest scorecard (5.4). */
-export function ProofView({ hash, frozen, count }: { hash: string; frozen: string; count: number }) {
+const STEPS = [
+  { n: "01", title: "Freeze & hash", body: (b: Backtest) => `${b.forecasts_frozen} forecasts frozen ${b.frozen_at}` },
+  { n: "02", title: "Wait for tenders", body: (b: Backtest) => (b.tenders_published_in_window === null ? "Published tenders: collecting" : `${b.tenders_published_in_window} published in window`) },
+  { n: "03", title: "Score vs baseline", body: () => `Against "same as last time"` },
+];
+
+/** /proof — the honest scorecard (5.4). Numbers come from src/data/backtest.json. */
+export function ProofView({ hash, frozen, count, backtest }: { hash: string; frozen: string; count: number; backtest: Backtest }) {
+  const b = backtest;
   return (
     <>
-      <PageHeader kicker="Honest scorecard" title="Proof" right={<p className="t-meta text-ink-2">Pending backtest</p>} />
+      <PageHeader kicker="Honest scorecard" title="Proof" />
+      <section aria-label="Method" className="border-t border-ink">
+        <ol className="page grid gap-0 sm:grid-cols-3">
+          {STEPS.map((s, i) => (
+            <li key={s.n} className={`flex flex-col gap-2 border-line py-5 sm:py-6 ${i < 2 ? "border-b sm:border-r sm:border-b-0 sm:pr-6" : ""} ${i > 0 ? "sm:pl-6" : ""}`}>
+              <span className="t-meta text-ink-2">{s.n}{i < 2 && <span aria-hidden="true" className="ml-2">→</span>}</span>
+              <span className="t-h3">{s.title}</span>
+              <span className="mono text-[13px] text-ink-2">{s.body(b)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
       <section aria-label="Seal and skill" className="border-t border-ink">
         <div className="page grid gap-10 py-8 md:py-12 lg:grid-cols-12 lg:gap-6">
           <div className="flex flex-col items-center gap-6 lg:col-span-5 lg:items-start">
@@ -109,25 +140,35 @@ export function ProofView({ hash, frozen, count }: { hash: string; frozen: strin
           <div className="flex flex-col justify-center gap-8 lg:col-span-7 lg:border-l lg:border-line lg:pl-12">
             <div>
               <h2 className="t-label">Brier skill vs baseline</h2>
-              <p className="t-fig-xl mono mt-4 text-mute" style={{ fontFamily: "var(--font-mono)", letterSpacing: "-0.02em" }} aria-label="Pending">–.––</p>
+              <p className="t-fig-xl mt-4 h-[0.9em]" style={{ fontFamily: "var(--font-display)", fontFeatureSettings: '"tnum"', color: b.brier_skill === null ? "var(--color-ghost)" : undefined }} aria-label={b.brier_skill === null ? "Pending" : String(b.brier_skill)}>
+                {b.brier_skill === null ? (
+                  <span aria-hidden="true" className="inline-flex items-end gap-[0.08em] pb-[0.06em]">
+                    <span className="inline-block h-[0.045em] w-[0.5em] bg-ghost" />
+                    <span className="inline-block size-[0.09em] rounded-full bg-ghost" />
+                    <span className="inline-block h-[0.045em] w-[0.5em] bg-ghost" />
+                    <span className="inline-block h-[0.045em] w-[0.5em] bg-ghost" />
+                  </span>
+                ) : (b.brier_skill > 0 ? "+" : "") + b.brier_skill.toFixed(2)}
+              </p>
+              {b.status === "pending" && <p className="t-meta mt-3 text-mute">Pending backtest</p>}
             </div>
             <div className="flex flex-col gap-3">
-              <PendingBar label="Same as last time" tone="ghost" />
-              <PendingBar label="Drawdown" tone="ink" />
+              <p className="t-meta text-ink-2">Hit rate: tender published inside the predicted window</p>
+              <Slot label="Same as last time" v={b.hit_rate.baseline} />
+              <Slot label="Drawdown" v={b.hit_rate.drawdown} />
             </div>
           </div>
         </div>
       </section>
       <section aria-label="Ranking and novelty" className="border-t border-ink">
         <div className="page grid gap-12 py-8 md:py-12 lg:grid-cols-2 lg:gap-12">
-          <PrecisionAtK />
+          <PrecisionAtK rows={b.precision_at_k} />
           <div>
-            <h2 className="t-label">New buyer × category lift</h2>
+            <h3 className="t-label">New buyer × category lift <span className="t-meta ml-2 text-ink-2">first-ever purchases</span></h3>
             <div className="mt-6 flex flex-col gap-4" role="img" aria-label="Lift on brand-new buyer and category pairs: pending backtest">
-              <div className="grid grid-cols-[150px_1fr_40px] items-center gap-3"><span className="t-meta text-ink-2">Baseline</span><span className="block h-12 border border-dashed border-ghost" /><span className="mono text-right">—</span></div>
-              <div className="grid grid-cols-[150px_1fr_40px] items-center gap-3"><span className="t-meta text-ink-2">Drawdown</span><span className="block h-12 border border-dashed border-ink" /><span className="mono text-right">—</span></div>
+              <Slot label="Baseline" v={b.new_pair_lift.baseline} />
+              <Slot label="Drawdown" v={b.new_pair_lift.drawdown} />
             </div>
-            <p className="t-meta mt-4 text-ink-2">A same-as-last-time model scores zero here by design.</p>
           </div>
         </div>
       </section>

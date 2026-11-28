@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CLIFF_AGG, CLIFF_AUG, CLIFF_DEC, CLIFF_LAST_DATA, CLIFF_MONTHS, CLIFF_STOPS, COUNTRIES, type Country, type CountryStatus } from "@/data/sim";
+import { CLIFF_AGG, CLIFF_AUG, CLIFF_DEC, CLIFF_JUN, CLIFF_LAST_DATA, CLIFF_MONTHS, CLIFF_STOPS, COUNTRIES, type Country, type CountryStatus } from "@/data/sim";
 import { FACTS } from "@/data/facts";
 import { PageHeader } from "@/components/app/AppShell";
 import { StopRow } from "@/components/app/Rows";
 import { EmptyState } from "@/components/shared/bits";
+import { Legend } from "@/components/shared/Term";
 import { useReducedMotion, useWidth } from "@/lib/hooks";
 
 type Mode = "SURGE" | "CLIFF";
@@ -15,7 +16,7 @@ function CliffEdge({ mode }: { mode: Mode }) {
   const reduced = useReducedMotion();
   const { ref, w: mw } = useWidth<HTMLDivElement>(1200);
   const w = Math.max(320, mw);
-  const H = 320, base = 250, drop = 24, maxH = 200, padL = 4, padR = 4;
+  const H = 320, base = 250, drop = 24, maxH = 200, padL = 14, padR = 4;
   const step = (w - padL - padR) / 16;
   const bw = Math.max(6, step * 0.62);
   const x = (i: number) => padL + i * step + (step - bw) / 2;
@@ -71,7 +72,7 @@ function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; 
   return (
     <div className="border-t border-ink pt-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="t-h3">{c.code}</h3>
+        <h3 className="t-h3"><span className="text-ink-2">COUNTRY</span> <span className="mono">{c.code.replace("COUNTRY ", "")}</span></h3>
         <span className={`t-meta inline-flex h-5 items-center border px-1.5 ${STATUS_CLS[c.status]}`}>{c.status === "BEHIND" ? "⊘ " : ""}{c.status}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${Hc}`} preserveAspectRatio="none" className="nss mt-3 h-[160px] w-full" role="img"
@@ -82,7 +83,10 @@ function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; 
           const post = i > CLIFF_DEC;
           const h = (Math.min(v, max) / max) * (base - 8);
           const b = post ? base + 6 : base;
-          const fill = post ? (mode === "CLIFF" ? "url(#hatch-stop)" : "#E4E4E4") : mode === "SURGE" ? (i > CLIFF_LAST_DATA ? "#A5E3C4" : "#1DBF73") : "#C9C9C9";
+          const surge = c.status === "BEHIND" && i >= CLIFF_JUN && i <= CLIFF_LAST_DATA;
+          const fill = post
+            ? (mode === "CLIFF" ? "url(#hatch-stop)" : "#E4E4E4")
+            : mode === "SURGE" ? (surge ? "#1DBF73" : c.status === "BEHIND" ? "#C9C9C9" : "#BDBDBD") : "#C9C9C9";
           return <rect key={i} x={i * step + (step - bw) / 2} y={b - h} width={bw} height={h} fill={fill} />;
         })}
         <line x1={0} x2={(CLIFF_DEC + 1) * step} y1={base} y2={base} stroke="#0A0A0A" strokeWidth={1} />
@@ -93,7 +97,7 @@ function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; 
       </svg>
       <p className="t-meta mt-2 flex justify-between text-ink-2">
         <span>{hover !== null ? `${CLIFF_MONTHS[hover]} ${YEAR[hover]}` : "DEC 25"}</span>
-        <span>{c.status === "BEHIND" ? `${c.behindPct}% unspent` : "MAR 27"}</span>
+        <span>MAR 27</span>
       </p>
     </div>
   );
@@ -108,7 +112,7 @@ export function CliffView() {
   const [hover, setHover] = useState<number | null>(null);
   const list = useMemo(() => {
     const f = COUNTRIES.filter((c) => status === "ALL" || c.status === status);
-    return f.sort(sort === "behind" ? (a, b) => b.behindPct - a.behindPct : (a, b) => a.code.localeCompare(b.code));
+    return f.sort(sort === "behind" ? (a, b) => b.behindPct - a.behindPct : (a, b) => a.behindPct - b.behindPct);
   }, [sort, status]);
   const shown = all ? list : list.slice(0, 12);
   return (
@@ -129,7 +133,7 @@ export function CliffView() {
       </section>
       <div className="border-t border-ink">
         <div className="page flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="flex gap-2" role="group" aria-label="Emphasis">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Emphasis">
             {(["SURGE", "CLIFF"] as Mode[]).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} data-ink={mode === m ? "" : undefined}
                 className={`tap t-label inline-flex h-7 items-center gap-1.5 border px-3 transition-colors ${mode === m ? (m === "SURGE" ? "border-ink bg-ink text-paper" : "border-stop bg-stop text-paper") : "border-ink hover:bg-wash"}`}>
@@ -137,7 +141,8 @@ export function CliffView() {
               </button>
             ))}
           </div>
-          <div className="flex gap-6">
+          <div className="flex flex-wrap items-center gap-6">
+            <Legend terms={["RRF"]} />
             <label className="t-label flex h-11 items-center gap-2 text-ink-2">Status
               <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
                 <option value="ALL">All</option><option value="BEHIND">Behind</option><option value="ON TRACK">On track</option><option value="AHEAD">Ahead</option>
@@ -145,7 +150,7 @@ export function CliffView() {
             </label>
             <label className="t-label flex h-11 items-center gap-2 text-ink-2">Sort
               <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
-                <option value="behind">Most behind</option><option value="az">Code A–Z</option>
+                <option value="behind">Most behind</option><option value="az">Least behind</option>
               </select>
             </label>
           </div>
@@ -171,7 +176,7 @@ export function CliffView() {
         <section aria-labelledby="cliff-stops" className="border-t border-stop">
           <div className="page pt-6 pb-16">
             <h2 id="cliff-stops" className="t-label mb-4 text-stop">⊘ Stop alerts after 31 Dec</h2>
-            <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-0 md:grid-cols-2 xl:grid-cols-3">
               {CLIFF_STOPS.map((s) => <li key={s.id}><StopRow s={s} /></li>)}
             </ul>
           </div>

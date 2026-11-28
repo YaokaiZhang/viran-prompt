@@ -93,7 +93,7 @@ export function Gauge({ value, size = 160, label, sub }: { value: number; size?:
 export function EmptyState({ line, href, linkLabel, onClick }: { line: string; href?: string; linkLabel: string; onClick?: () => void }) {
   return (
     <div className="flex flex-col items-center gap-4 py-16 text-center">
-      <div className="w-16"><Vessel fill={0} state="healthy" n={14} /></div>
+      <div className="w-[120px]"><Vessel fill={0} state="healthy" n={20} width={120} height={180} /></div>
       <p className="t-h3">{line}</p>
       {href ? (
         <Link href={href} className="t-label underline underline-offset-4">{linkLabel}</Link>

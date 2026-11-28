@@ -7,7 +7,7 @@ import { VesselGlyph } from "@/components/shared/Vessel";
 
 const NAV = [
   { href: "/app", match: "/app", label: "Bid book", icon: "vessel" },
-  { href: "/ledger/tallinn", match: "/ledger", label: "Ledger", icon: "sheet" },
+  { href: "/ledger/fr-n-0412", match: "/ledger", label: "Ledger", icon: "sheet" },
   { href: "/cliff", match: "/cliff", label: "Cliff", icon: "edge" },
   { href: "/proof", match: "/proof", label: "Proof", icon: "seal" },
 ] as const;
@@ -63,7 +63,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <SimulatedBadge />
+          {path === "/ledger/tallinn"
+            ? <span className="t-meta inline-flex h-6 items-center border border-ink px-2 text-ink">Real case</span>
+            : <SimulatedBadge />}
         </div>
       </header>
       <main id="main">{children}</main>

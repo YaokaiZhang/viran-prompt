@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { profile } from "@/lib/vessel";
+import { profile, LIP } from "@/lib/vessel";
 import { clamp, easeDrain, easeInOut, easeOut, lerp } from "@/lib/motion";
 
 /**
@@ -13,7 +13,8 @@ export type Phase = "FILLING" | "DRAINING" | "EMPTY";
 const LOOP = 12;
 const INK = "#0A0A0A", GHOST = "#C9C9C9", LINE = "#E4E4E4", FILLED = "#BDBDBD";
 const FLOW = "#0E8A57", FLOW_B = "#1DBF73", STOP = "#D23A1E", MUTE = "#8A8A8A";
-const LEADS = ["+4 MO", "+7 MO", "+9 MO", "+12 MO", "+15 MO", "+18 MO"];
+const LEADS = ["+4 MO", "+6 MO", "+7 MO", "+9 MO", "+12 MO", "+15 MO", "+18 MO", "+21 MO"];
+const SW = 56, SH = 72, MAX_SHEETS = 8;
 
 type Particle = { born: number; idx: number; ch: string; jit: number };
 type SheetS = { landAt: number; slot: number };
@@ -94,8 +95,8 @@ export function VesselCanvas({
     const geo = () => {
       const H = ch;
       const cx = phone ? cw * 0.42 : cw * 0.42;
-      const W = phone ? cw * 0.62 : Math.min(cw * 0.5, H * 0.72);
-      const y0 = 0.04 * H, y1 = 0.78 * H;
+      const W = phone ? cw * 0.62 : Math.min(cw * 0.78, H * 0.62);
+      const y0 = 0.06 * H, y1 = 0.78 * H;
       return { H, cx, W, y0, y1 };
     };
 
@@ -106,14 +107,15 @@ export function VesselCanvas({
     let sheets: SheetS[] = [];
     let spawned = 0;
     let lastPhase: Phase | null = null;
-    const interval = () => (phone ? 0.24 : 0.12);
-    const perSheet = () => (phone ? 7 : 14);
+    const interval = () => (phone ? 0.12 : 0.06);
+    const perSheet = () => (phone ? 9 : 18);
 
     const resetLoop = () => { particles = []; sheets = []; spawned = 0; };
 
     const slotPos = (k: number) => {
       const { cx, W, y1 } = geo();
-      return { x: cx + 0.55 * W + k * 6, y: y1 - 52 - k * 10 };
+      const sw = phone ? 40 : SW, sh = phone ? 52 : SH;
+      return { x: cx + (phone ? 0.5 : 0.42) * W + k * 6, y: y1 - sh - k * 10, w: sw, h: sh };
     };
 
     const draw = (staticLevel?: number) => {
@@ -136,8 +138,8 @@ export function VesselCanvas({
         const y = y0 + t * (y1 - y0);
         const r = (profile(t) * W) / 2;
         const s1 = Math.sin(phi + t * 5);
-        const xl = cx - r * (0.82 + 0.18 * s1);
-        const xr = cx + r * (0.82 - 0.18 * s1);
+        const xl = cx - r * (0.92 + 0.08 * s1);
+        const xr = cx + r * (0.92 - 0.08 * s1);
         const filled = surface >= 0 && i >= surface;
         const isRed = red > 0 && i >= N - 4;
         ctx.globalAlpha = 1;
@@ -161,6 +163,9 @@ export function VesselCanvas({
         }
       }
       ctx.globalAlpha = 1;
+      // lip: a 1px ink line at t = 0
+      ctx.strokeStyle = INK; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx - (LIP * W) / 2, y0 - 6.5); ctx.lineTo(cx + (LIP * W) / 2, y0 - 6.5); ctx.stroke();
 
       // spout
       const rs = (profile(1) * W) / 2;
@@ -221,7 +226,12 @@ export function VesselCanvas({
       // "+ COMMITMENT SIGNED" during fill
       if (staticLevel === undefined && (tau < 1.6 || tau > 11.2)) {
         const a = tau > 11.2 ? clamp((tau - 11.2) / 0.3) : tau < 1.3 ? 1 : 1 - (tau - 1.3) / 0.3;
-        meta("+ COMMITMENT SIGNED", cx, Math.max(10, y0 - 16), "center", FLOW, a);
+        if (phone) meta("+ COMMITMENT SIGNED", cx, y0 - 22, "center", FLOW, a);
+        else {
+          const lx = cx - (LIP * W) / 2 - 16;
+          leader(lx - 24, y0 - 7, lx, a, FLOW);
+          meta("+ COMMITMENT SIGNED", lx - 30, y0 - 7, "right", FLOW, a);
+        }
       }
 
       // sheets
@@ -231,7 +241,7 @@ export function VesselCanvas({
         if (age < 0) return;
         const p0 = slotPos(s.slot);
         const x = p0.x + 24 * easeOut(fadeOut), y = p0.y;
-        const w = 40, h = 52;
+        const w = p0.w, h = p0.h;
         const a = 1 - fadeOut;
         const u1 = clamp(age / 0.42), u2 = clamp((age - 0.42) / 0.24), u3 = clamp((age - 0.66) / 0.24);
         ctx.globalAlpha = a;
@@ -247,47 +257,55 @@ export function VesselCanvas({
         ctx.lineWidth = 1;
         [0.6, 0.4, 0.7].forEach((f, j) => {
           if (u2 <= 0) return;
-          const ly = y + 14 + j * 10;
-          ctx.beginPath(); ctx.moveTo(x + 7, ly + 0.5); ctx.lineTo(x + 7 + (w - 14) * f * u2, ly + 0.5); ctx.stroke();
+          const ly = y + h * (0.27 + j * 0.2);
+          ctx.beginPath(); ctx.moveTo(x + w * 0.18, ly + 0.5); ctx.lineTo(x + w * 0.18 + w * 0.64 * f * u2, ly + 0.5); ctx.stroke();
         });
         ctx.globalAlpha = 1;
         // tag beside the top sheet only (keeps the stack quiet)
         const top = sheets.filter((q) => (staticLevel !== undefined ? true : tau >= q.landAt)).length - 1;
         if (s.slot === top) {
-          const tag = phone ? LEADS[s.slot] : `TENDER ~ ${LEADS[s.slot]}`;
-          meta(tag, x + w + 10, y + 10, "left", MUTE, a * clamp(age / 0.3));
+          if (phone) meta(LEADS[s.slot], x + w / 2, y - 12, "center", MUTE, a * clamp(age / 0.3));
+          else meta(`TENDER ~ ${LEADS[s.slot]}`, x + w + 12, y + 12, "left", MUTE, a * clamp(age / 0.3));
         }
       });
 
       // particles
       if (staticLevel === undefined) {
-        particles.forEach((pt) => {
-          const age = tau - pt.born;
+        const posAt = (pt: Particle, age: number) => {
           const u = clamp(age / 1.1);
           const e = easeInOut(u);
           const sx = cx + pt.jit, sy = spoutTop + spoutH;
           const fall = 0.06 * H;
-          let x: number, y: number;
           const slot = Math.floor(pt.idx / perSheet());
-          const target = slotPos(Math.min(5, slot));
-          if (e < 0.25) {
-            const k = e / 0.25;
-            x = sx; y = sy + fall * k;
-          } else {
-            const k = (e - 0.25) / 0.75;
-            const p0x = sx, p0y = sy + fall;
-            const c1x = cx + 0.25 * W, c1y = y1 + 0.1 * H + fall;
-            const p2x = target.x + 20, p2y = target.y + 8;
-            x = (1 - k) ** 2 * p0x + 2 * (1 - k) * k * c1x + k * k * p2x;
-            y = (1 - k) ** 2 * p0y + 2 * (1 - k) * k * c1y + k * k * p2y;
-          }
-          const alpha = u > 0.85 ? 1 - (u - 0.85) / 0.15 : 1;
-          ctx.globalAlpha = alpha;
-          ctx.font = `500 11px ${mono}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = FLOW_B;
-          ctx.fillText(pt.ch, x, y);
+          const target = slotPos(Math.min(MAX_SHEETS - 1, slot));
+          if (e < 0.25) return { x: sx, y: sy + fall * (e / 0.25), u };
+          const k = (e - 0.25) / 0.75;
+          const p0x = sx, p0y = sy + fall;
+          const c1x = cx + 0.25 * W, c1y = y1 + 0.1 * H + fall;
+          const p2x = target.x + target.w / 2, p2y = target.y + 10;
+          return {
+            x: (1 - k) ** 2 * p0x + 2 * (1 - k) * k * c1x + k * k * p2x,
+            y: (1 - k) ** 2 * p0y + 2 * (1 - k) * k * c1y + k * k * p2y,
+            u,
+          };
+        };
+        ctx.font = `500 11px ${mono}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = FLOW_B;
+        particles.forEach((pt) => {
+          const age = tau - pt.born;
+          const head = posAt(pt, age);
+          const fade = head.u > 0.85 ? 1 - (head.u - 0.85) / 0.15 : 1;
+          // two-glyph ghost trail
+          [[0.08, 0.15], [0.04, 0.35]].forEach(([lag, op]) => {
+            if (age - lag <= 0) return;
+            const t = posAt(pt, age - lag);
+            ctx.globalAlpha = op * fade;
+            ctx.fillText(pt.ch, t.x, t.y);
+          });
+          ctx.globalAlpha = fade;
+          ctx.fillText(pt.ch, head.x, head.y);
         });
         ctx.globalAlpha = 1;
       }
@@ -322,11 +340,11 @@ export function VesselCanvas({
         const due = Math.floor((tau - 2.2) / interval()) + 1;
         while (spawned < due && particles.length < 120) {
           const born = 2.2 + spawned * interval();
-          particles.push({ born, idx: spawned, ch: Math.random() < 0.25 ? "€" : digit(), jit: (Math.random() - 0.5) * 12 });
+          particles.push({ born, idx: spawned, ch: Math.random() < 0.25 ? "€" : digit(), jit: (Math.random() - 0.5) * 6 });
           spawned++;
           if (spawned % perSheet() === 0) {
             const slot = spawned / perSheet() - 1;
-            if (slot < 6) sheets.push({ landAt: born + 1.1, slot });
+            if (slot < MAX_SHEETS) sheets.push({ landAt: born + 1.1, slot });
           }
         }
       }

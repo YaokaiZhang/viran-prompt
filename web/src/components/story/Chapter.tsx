@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useReducedMotion, useScrollProgress } from "@/lib/hooks";
+import { useMedia, useReducedMotion, useScrollProgress } from "@/lib/hooks";
+import Link from "next/link";
+import { PhoneCtx } from "./Stage";
 
 /**
  * Sticky scroll chapter (4.0). The outer section is tall; the inner frame sticks for 100svh.
@@ -16,6 +18,7 @@ export function Chapter({
   steps,
   note,
   gate,
+  link,
   visual,
 }: {
   id: string;
@@ -28,12 +31,15 @@ export function Chapter({
   note?: string;
   /** First chapter: waits for the cover to lift before revealing. */
   gate?: boolean;
+  /** Optional small link under the sentence. */
+  link?: { href: string; label: string };
   visual: (p: number) => ReactNode;
 }) {
   const outer = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const p = useScrollProgress(outer);
+  const phone = useMedia("(max-width: 1023px)", false);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -54,7 +60,7 @@ export function Chapter({
       ref={outer}
       data-chapter={index}
       aria-labelledby={`${id}-title`}
-      className={`relative border-t border-ink ${reduced ? "" : "h-[180svh] md:h-[220svh]"}`}
+      className={`relative border-t border-ink ${reduced ? "" : "h-[140svh] lg:h-[150svh]"}`}
     >
       <div
         ref={frame}
@@ -67,12 +73,15 @@ export function Chapter({
             <span className="text-ink">{num}</span> / {kicker}
           </p>
           <div className="mt-4 lg:mt-0">
-            <h2 id={`${id}-title`} className="t-display-sm">
+            <h2 id={`${id}-title`} tabIndex={-1} className="t-display-sm outline-none">
               {title.split("\n").map((l) => (
                 <span key={l} className="mask"><span className="reveal-rise block">{l}</span></span>
               ))}
             </h2>
             <p className="reveal-fade t-lead mt-4 max-w-[34ch] text-ink-2 md:mt-6" style={{ ["--d" as string]: "200ms" }}>{sentence}</p>
+            {link && (
+              <Link href={link.href} className="reveal-fade t-meta mt-4 inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink-2" style={{ ["--d" as string]: "260ms" }}>{link.label}</Link>
+            )}
             {steps && (
               <ol className="reveal-fade mt-8 hidden max-w-[34ch] lg:block" style={{ ["--d" as string]: "320ms" }} aria-label="Steps">
                 {steps.map((s, i) => (
@@ -85,11 +94,11 @@ export function Chapter({
             )}
           </div>
         </div>
-        <div className="relative min-h-[52svh] lg:col-span-7 lg:min-h-0 lg:self-center">
+        <div className="relative min-h-0 self-stretch lg:col-span-7 lg:self-center">
           <div className="relative h-full w-full lg:h-[72svh]">
-            {visual(p)}
+            <PhoneCtx.Provider value={phone}>{visual(p)}</PhoneCtx.Provider>
           </div>
-          {note && <p className="t-meta absolute right-0 bottom-0 text-ink-2 max-lg:hidden">{note}</p>}
+          {note && <p className="t-meta absolute top-0 right-0 text-ink-2 max-lg:hidden">{note}</p>}
         </div>
         {(steps || note) && (
           <p className="t-label flex items-center justify-between gap-3 border-t border-line pt-3 lg:hidden" aria-hidden="true">
@@ -105,6 +114,7 @@ export function Chapter({
 /** Fixed right-edge chapter ticks (desktop). */
 export function ProgressRail({ count }: { count: number }) {
   const [active, setActive] = useState(-1);
+  const [hide, setHide] = useState(false);
   useEffect(() => {
     let raf = 0;
     const measure = () => {
@@ -114,6 +124,8 @@ export function ProgressRail({ count }: { count: number }) {
       let a = -1;
       secs.forEach((s, i) => { const r = s.getBoundingClientRect(); if (r.top <= mid && r.bottom > mid) a = i; });
       setActive(a);
+      const en = document.getElementById("enter");
+      setHide(!!en && en.getBoundingClientRect().top < window.innerHeight * 0.5);
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(measure); };
     window.addEventListener("scroll", on, { passive: true });
@@ -122,7 +134,7 @@ export function ProgressRail({ count }: { count: number }) {
     return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", on); cancelAnimationFrame(raf); };
   }, []);
   return (
-    <nav aria-label="Chapters" className="fixed top-1/2 right-4 z-30 hidden -translate-y-1/2 flex-col items-end gap-0 lg:flex">
+    <nav aria-label="Chapters" className={`fixed top-1/2 right-4 z-30 hidden -translate-y-1/2 flex-col items-end gap-0 transition-opacity duration-[240ms] lg:flex ${hide ? "pointer-events-none opacity-0" : ""}`}>
       {Array.from({ length: count }, (_, i) => (
         <a
           key={i}

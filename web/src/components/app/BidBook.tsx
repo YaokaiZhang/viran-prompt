@@ -1,12 +1,13 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ALERTS, STOPS, SIGNALS, type SignalKey, type Alert } from "@/data/sim";
 import { PageHeader } from "./AppShell";
 import { HorizonStrip } from "./HorizonStrip";
 import { BidHeader, BidRow, StopRow } from "./Rows";
 import { AlertDrawer } from "./AlertDrawer";
 import { usePresence, useFlip } from "./useFlip";
-import { SignalChip } from "@/components/shared/Signal";
+import { SignalChip, FlowIcon } from "@/components/shared/Signal";
+import { Legend, Term } from "@/components/shared/Term";
 import { EmptyState, Odometer } from "@/components/shared/bits";
 import { eur } from "@/lib/motion";
 
@@ -46,12 +47,24 @@ export function BidBook() {
   const list = usePresence(positives, (a) => a.id);
   const listRef = useRef<HTMLDivElement>(null);
   useFlip(listRef, list);
+  // freeze the list height while rows leave / reorder, so the page doesn't jump
+  const [minH, setMinH] = useState<number | undefined>(undefined);
+  const lastH = useRef(0);
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) { setMinH(lastH.current || undefined); const t = setTimeout(() => { setMinH(undefined); lastH.current = el.offsetHeight; }, 440); return () => clearTimeout(t); }
+  }, [positives]);
+  useEffect(() => { if (listRef.current) lastH.current = listRef.current.offsetHeight; });
+  // ranks are frozen for rows on their way out
+  const rankMemo = useRef(new Map<string, number>());
 
   const total = positives.reduce((s, a) => s + a.ev, 0);
   const open = (id: string, el: Element) => { opener.current = el as HTMLElement; setOpenId(id); };
   const clear = () => { setSignal(null); setCountry("ALL"); setCategory("ALL"); };
   const openAlert = ALERTS.find((a) => a.id === openId) ?? null;
-  const ranks = new Map(positives.map((a, i) => [a.id, i + 1]));
+  const ranks = new Map(rankMemo.current);
+  positives.forEach((a, i) => ranks.set(a.id, i + 1));
+  rankMemo.current = ranks;
 
   return (
     <>
@@ -61,11 +74,11 @@ export function BidBook() {
         right={
           <div className="flex items-end gap-6 md:gap-10">
             <div>
-              <p className="t-meta text-ink-2">EV pipeline</p>
+              <p className="t-meta text-ink-2"><Term k="EV">EV</Term> pipeline</p>
               <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
             </div>
-            <p className="t-fig text-flow" aria-label={`${positives.length} opportunities`}><span aria-hidden="true" className="mr-1 text-[0.7em]">↓</span><Odometer value={String(positives.length)} /></p>
-            <p className="t-fig text-stop" aria-label={`${stops.length} stop alerts`}><span aria-hidden="true" className="mr-1 text-[0.7em]">⊘</span><Odometer value={String(stops.length)} /></p>
+            <div><p className="t-meta text-ink-2">Bid</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="down" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
+            <div><p className="t-meta text-ink-2">Don&apos;t bid</p><p className="t-fig mt-2 text-stop"><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p></div>
           </div>
         }
       />
@@ -78,15 +91,17 @@ export function BidBook() {
 
       <div className="border-t border-ink">
         <div className="page flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="lg:hidden"><Legend align="left" /></div>
           <div className="scroll-x -mx-4 flex gap-2 px-4 py-2 md:mx-0 md:px-0" role="group" aria-label="Filter by signal">
             <SignalChip label="All" active={!signal} onClick={() => setSignal(null)} />
             {SIGNALS.map((s) => <SignalChip key={s.key} k={s.key} label={s.label} active={signal === s.key} onClick={() => setSignal(signal === s.key ? null : s.key)} />)}
           </div>
-          <div className="scroll-x -mx-4 flex gap-6 px-4 md:mx-0 md:px-0">
+          <div className="scroll-x -mx-4 flex items-center gap-6 px-4 md:mx-0 md:px-0">
             <Select label="Country" value={country} onChange={setCountry} options={[["ALL", "All"], ...COUNTRIES.map((c) => [c, c] as [string, string])]} />
             <Select label="Category" value={category} onChange={setCategory} options={[["ALL", "All"], ...CATEGORIES.map((c) => [c, c] as [string, string])]} />
             <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "EV"], ["lead", "Lead time"], ["p", "P(tender)"]]} />
           </div>
+          <div className="max-lg:hidden"><Legend /></div>
         </div>
       </div>
 
@@ -96,7 +111,7 @@ export function BidBook() {
           {positives.length === 0 && list.every((e) => e.leaving) ? (
             <EmptyState line="No money moving here." linkLabel="Clear filters" onClick={clear} />
           ) : (
-            <div ref={listRef}>
+            <div ref={listRef} style={{ minHeight: minH }}>
               {list.map(({ item: a, leaving, entering }) => (
                 <div key={a.id} data-flip={a.id} className={`border-b border-line ${leaving ? "row-leaving" : entering ? "row-entering" : ""}`}>
                   <BidRow a={a} rank={ranks.get(a.id) ?? 0} hot={hovered === a.id} onHover={setHovered} onOpen={open} />
@@ -113,7 +128,7 @@ export function BidBook() {
           {stops.length === 0 ? (
             <p className="t-label py-8 text-ink-2">No stop alerts.</p>
           ) : (
-            <ul className="mt-3 flex flex-col gap-2">
+            <ul className="mt-3 flex flex-col">
               {stops.map((s) => <li key={s.id}><StopRow s={s} /></li>)}
             </ul>
           )}

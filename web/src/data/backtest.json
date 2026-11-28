@@ -1,0 +1,18 @@
+{
+  "status": "pending",
+  "note": "Filled by the backtest job. Every null renders as an empty slot; numbers drop in without UI changes.",
+  "frozen_at": "2026-11-20",
+  "forecasts_frozen": 10,
+  "window_closes": null,
+  "tenders_published_in_window": null,
+  "hit_rate": { "baseline": null, "drawdown": null },
+  "brier_skill": null,
+  "precision_at_k": [
+    { "k": 5, "baseline": null, "drawdown": null },
+    { "k": 10, "baseline": null, "drawdown": null },
+    { "k": 20, "baseline": null, "drawdown": null },
+    { "k": 50, "baseline": null, "drawdown": null }
+  ],
+  "new_pair_lift": { "baseline": null, "drawdown": null },
+  "tallinn_ted_matches": null
+}

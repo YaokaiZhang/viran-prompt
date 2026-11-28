@@ -1,5 +1,8 @@
+/** Lip width as a share of W (drawn as a 1px ink line at t = 0). */
+export const LIP = 0.26;
+
 /** The pot's lathe profile (3.2): half-width as a function of t (0 = neck top, 1 = spout). */
-const KF: [number, number][] = [[0, 0.22], [0.06, 0.2], [0.14, 0.46], [0.32, 0.62], [0.58, 0.6], [0.8, 0.34], [0.92, 0.1], [1, 0.06]];
+const KF: [number, number][] = [[0, 0.2], [0.05, 0.18], [0.1, 0.18], [0.16, 0.5], [0.3, 0.7], [0.55, 0.68], [0.75, 0.4], [0.88, 0.12], [1, 0.08]];
 
 export function profile(t: number) {
   if (t <= 0) return KF[0][1];
@@ -8,7 +11,8 @@ export function profile(t: number) {
     if (t <= t1) {
       const [t0, r0] = KF[i - 1];
       const k = (t - t0) / (t1 - t0);
-      return r0 + (r1 - r0) * k * k * (3 - 2 * k);
+      // the funnel (t >= 0.75) is a straight cone; everything above is smooth
+      return t0 >= 0.75 ? r0 + (r1 - r0) * k : r0 + (r1 - r0) * k * k * (3 - 2 * k);
     }
   }
   return KF[KF.length - 1][1];

@@ -2,15 +2,17 @@
 import Link from "next/link";
 import type { Alert, Stop } from "@/data/sim";
 import { SignalTags } from "@/components/shared/Signal";
-import { ProbPips, Sparkline } from "@/components/shared/bits";
+import { ProbPips } from "@/components/shared/bits";
+import { VesselMini } from "@/components/shared/Vessel";
+import { Term } from "@/components/shared/Term";
 import { eur } from "@/lib/motion";
 
-export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_150px_52px_56px_92px_80px]";
+export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_132px_56px_56px_92px_48px]";
 
 export function BidHeader() {
   return (
     <div className={`t-meta hidden h-9 items-center gap-4 border-b border-ink text-ink-2 md:grid ${ROW_COLS}`}>
-      <span>#</span><span>Buyer / category</span><span>Signal</span><span>Lead</span><span>P(T)</span><span className="text-right">EV</span><span>Pot</span>
+      <span>#</span><span>Buyer / category</span><span>Signal</span><span><Term k="LEAD">Lead</Term></span><span><Term k="P(T)">P(T)</Term></span><span className="text-right"><Term k="EV" align="right">EV</Term></span><span>Pot</span>
     </div>
   );
 }
@@ -43,7 +45,7 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Alert; rank: numb
         <span className="md:order-5"><ProbPips p={a.pTender} /></span>
         {a.wildcard && <span className="t-meta text-flow md:hidden">{a.wildcard}</span>}
       </span>
-      <span className="hidden md:order-7 md:block"><Sparkline data={a.pot.series} deadlineAt={a.pot.deadlineAt} label={`${a.pot.name} balance, deadline ${a.pot.deadline}`} /></span>
+      <span className="hidden md:order-7 md:flex md:justify-center"><VesselMini fill={a.pot.remaining} state={a.pot.state} w={16} h={24} label={`${a.pot.name}: ${Math.round(a.pot.remaining * 100)}% left`} /></span>
     </div>
   );
 }
@@ -52,7 +54,7 @@ export function StopRow({ s }: { s: Stop }) {
   return (
     <Link
       href={`/ledger/${s.slug}`}
-      className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 bg-stop-wash py-3 pr-3 pl-5 transition-transform duration-[240ms] hover:translate-x-1"
+      className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-[#F2C9C0] bg-stop-wash py-3 pr-3 pl-5 transition-colors duration-[240ms] hover:bg-[#F8DDD6]"
     >
       <span aria-hidden="true" className="hatch-stop absolute inset-y-0 left-0 w-[3px]" />
       <span className="mono text-[13px] text-stop" aria-hidden="true">⊘</span>

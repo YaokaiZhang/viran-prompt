@@ -1,5 +1,5 @@
 "use client";
-import { rungs as makeRungs, isFilled } from "@/lib/vessel";
+import { rungs as makeRungs, isFilled, LIP } from "@/lib/vessel";
 import type { PotState } from "@/data/sim";
 
 /**
@@ -30,8 +30,9 @@ export function Vessel({
   label?: string;
 }) {
   const cx = width / 2;
-  const top = height * 0.05, bottom = height * 0.84;
-  const rs = makeRungs(n, top, bottom, width * 0.46);
+  const top = height * 0.07, bottom = height * 0.86;
+  const halfW = width * 0.46;
+  const rs = makeRungs(n, top, bottom, halfW);
   const filledColor = state === "drawing" ? "#0E8A57" : "#0A0A0A";
   const surface = rs.find((r) => isFilled(r.t, fill));
   const empty = state === "empty";
@@ -39,6 +40,7 @@ export function Vessel({
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width="100%" className={className} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {highlight && <rect x="0" y="0" width={width} height={height} fill="#E6F6EE" />}
+      <line x1={cx - LIP * halfW} x2={cx + LIP * halfW} y1={top - 6} y2={top - 6} stroke="#0A0A0A" strokeWidth={1} />
       {rs.map((r) => {
         const f = isFilled(r.t, fill) && !empty;
         const isSurf = surface && surface.i === r.i && !empty;
@@ -58,7 +60,7 @@ export function Vessel({
       })}
       {surface && !empty && <line x1={cx - surface.r - 8} x2={cx - surface.r - 2} y1={surface.y} y2={surface.y} stroke="#0A0A0A" strokeWidth={1} />}
       {/* spout */}
-      <rect x={cx - spoutW / 2} y={bottom + 2} width={spoutW} height={height * 0.06} fill={empty ? "url(#hatch-stop)" : "none"} stroke={empty ? "#D23A1E" : "#C9C9C9"} strokeWidth={1} />
+      <rect x={cx - spoutW / 2} y={bottom + 2} width={spoutW} height={height * 0.05} fill={empty ? "url(#hatch-stop)" : "none"} stroke={empty ? "#D23A1E" : "#C9C9C9"} strokeWidth={1} />
       {drip && !empty && fill > 0.02 && (
         <text className="drip" x={cx} y={bottom + height * 0.06 + 12} textAnchor="middle" fontSize="11" fontFamily="var(--font-mono)" fontWeight={500} fill="#1DBF73">€</text>
       )}
@@ -66,15 +68,24 @@ export function Vessel({
   );
 }
 
-/** 10x10 vessel glyph for the wordmark; fill 0..1. */
-export function VesselGlyph({ fill, size = 10 }: { fill: number; size?: number }) {
-  const rows = [[2, 8], [1, 9], [1, 9], [2, 8], [3.5, 6.5]];
+/** Small glyph of the pot (wordmark, rows): 8 rungs on the shared profile. fill 0..1. */
+export function VesselMini({ fill, state = "healthy", w = 14, h = 20, label }: { fill: number; state?: PotState; w?: number; h?: number; label?: string }) {
+  const rs = makeRungs(8, 3, h - 2, w * 0.5);
+  const empty = state === "empty";
+  const col = state === "drawing" ? "#0E8A57" : "#0A0A0A";
   return (
-    <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden="true">
-      {rows.map(([a, b], i) => {
-        const filled = 1 - i / (rows.length - 1) <= fill + 0.01 && fill > 0.02;
-        return <line key={i} x1={a} x2={b} y1={1 + i * 2} y2={1 + i * 2} stroke={filled ? "#0A0A0A" : "#C9C9C9"} strokeWidth={1.2} />;
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="shrink-0">
+      <line x1={w / 2 - LIP * w * 0.5} x2={w / 2 + LIP * w * 0.5} y1={1} y2={1} stroke="#0A0A0A" strokeWidth={1} />
+      {rs.map((r) => {
+        const f = !empty && isFilled(r.t, fill);
+        const stop = empty && r.i >= 6;
+        return <line key={r.i} x1={w / 2 - Math.max(0.8, r.r)} x2={w / 2 + Math.max(0.8, r.r)} y1={r.y} y2={r.y} stroke={stop ? "#D23A1E" : f ? col : "#C9C9C9"} strokeWidth={stop || f ? 1.4 : 1} />;
       })}
     </svg>
   );
+}
+
+/** 10x10 vessel glyph for the wordmark; fill 0..1. */
+export function VesselGlyph({ fill, size = 10 }: { fill: number; size?: number }) {
+  return <VesselMini fill={fill} w={size} h={Math.round(size * 1.4)} />;
 }

@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Ledger, Pot } from "@/data/sim";
-import { potState, monthLabel } from "@/data/sim";
+import { potState, monthLabel, TALLINN_CASE } from "@/data/sim";
+import backtest from "@/data/backtest.json";
 import { PageHeader } from "@/components/app/AppShell";
 import { Vessel } from "@/components/shared/Vessel";
 import { Sheet } from "@/components/shared/Sheet";
 import { useMedia, useTween, useWidth } from "@/lib/hooks";
+import { Legend, Term } from "@/components/shared/Term";
 import { eur } from "@/lib/motion";
 
 const nextDraw = (pots: Pot[]) => {
@@ -28,19 +30,15 @@ function PotCell({ pot, i, selected, onSelect }: { pot: Pot; i: number; selected
       aria-pressed={selected}
       className={`flex w-[calc((100%-32px)/2.3)] shrink-0 snap-start flex-col items-start text-left transition-colors duration-[240ms] md:w-auto ${selected ? "bg-flow-wash" : "hover:bg-wash"}`}
     >
-      <div className="mx-auto w-full max-w-[160px] px-2 pt-3">
-        <Vessel fill={fill} state={st} drip={drip && st === "drawing"} label={`${pot.type}: ${Math.round(target * 100)}% of ${eur(pot.original)} left`} />
+      <div className="mx-auto w-full max-w-[200px] px-2 pt-3">
+        <Vessel fill={fill} state={st} n={24} width={200} height={300} drip={drip && st === "drawing"} label={`${pot.type}: ${Math.round(target * 100)}% of ${eur(pot.original)} left`} />
       </div>
       <div className="w-full border-t border-ink px-2 pt-3 pb-4">
         <p className="t-meta text-ink-2">{pot.type}</p>
-        <p className={`t-fig mt-2 ${empty ? "text-stop" : ""}`}>
-          {pot.capUsed !== undefined ? `${pot.capUsed}%` : eur(pot.balance)}
-          <span className="t-meta mt-1 block text-ink-2 md:ml-2 md:mt-0 md:inline md:align-middle">{pot.capUsed !== undefined ? "used" : `of ${eur(pot.original)}`}</span>
+        <p className={`t-fig mt-2 ${empty ? "text-stop" : ""}`}>{pot.capUsed !== undefined ? `${pot.capUsed}%` : eur(pot.balance)}</p>
+        <p className={`mono mt-2 text-[12px] ${empty ? "text-stop" : ""}`}>
+          {empty ? "⊘ EMPTY — STOP BIDDING" : pot.capUsed !== undefined ? "OF CAP USED" : pot.deadline ?? "NO SPEND DEADLINE"}
         </p>
-        <p className="mono mt-2 text-[12px]">{pot.deadline}</p>
-        <p className="mono mt-1 text-[12px] text-ink-2">{pot.burn ? `BURN ${eur(pot.burn)}/MO` : "NO BURN"}</p>
-        {empty && <p className="t-meta mt-3 text-stop">⊘ Empty — stop bidding</p>}
-        {pot.real && <p className="t-meta mt-3 text-flow">{pot.real}</p>}
       </div>
     </button>
   );
@@ -142,7 +140,7 @@ function PotTable({ pots, selected, onSelect }: { pots: Pot[]; selected: string 
           <tr className="t-meta border-b border-ink text-left text-ink-2">
             <th className="py-3 font-normal">Name</th><th className="font-normal">Type</th>
             <th className="text-right font-normal">Balance</th><th className="pl-6 font-normal">Deadline</th>
-            <th className="text-right font-normal">Burn / mo</th><th className="pl-6 font-normal">Next drawdown</th><th className="text-right font-normal">P</th>
+            <th className="text-right font-normal"><Term k="BURN">Burn</Term> / mo</th><th className="pl-6 font-normal">Next drawdown</th><th className="text-right font-normal">P</th>
           </tr>
         </thead>
         <tbody>
@@ -160,8 +158,8 @@ function PotTable({ pots, selected, onSelect }: { pots: Pot[]; selected: string 
               >
                 <td className="pr-4">{p.name}</td>
                 <td className="t-meta text-ink-2">{p.type}</td>
-                <td className={`mono text-right ${st === "empty" ? "text-stop" : ""}`}>{eur(p.balance)}</td>
-                <td className="mono pl-6 text-[13px]">{p.deadline}</td>
+                <td className={`mono text-right ${st === "empty" ? "text-stop" : ""}`}>{eur(p.balance)} <span className="text-[12px] text-ink-2">/ {eur(p.original)}</span></td>
+                <td className="mono pl-6 text-[13px]">{p.deadline ?? "—"}</td>
                 <td className="mono text-right">{p.burn ? eur(p.burn) : "—"}</td>
                 <td className="pl-6">{n ? <span>{n.title} <span className="mono text-[13px] text-ink-2">~{Math.max(1, Math.round(n.month))} MO</span></span> : st === "empty" ? <span className="t-meta text-stop">⊘ Stop bidding</span> : "—"}</td>
                 <td className="mono text-right">{n ? n.p.toFixed(2) : "—"}</td>
@@ -179,7 +177,7 @@ function PotTable({ pots, selected, onSelect }: { pots: Pot[]; selected: string 
               <button type="button" onClick={() => onSelect(p.id)} aria-pressed={selected === p.id} className={`grid w-full grid-cols-[1fr_auto] gap-1 py-3 text-left ${selected === p.id ? "bg-flow-wash" : ""}`}>
                 <span className="t-body font-medium">{p.name}</span>
                 <span className={`mono text-right ${st === "empty" ? "text-stop" : ""}`}>{eur(p.balance)}</span>
-                <span className="t-meta text-ink-2">{p.type} · {p.deadline}</span>
+                <span className="t-meta text-ink-2">{p.type} · {p.deadline ?? "NO DEADLINE"}</span>
                 <span className="mono text-right text-[13px] text-ink-2">{n ? `P ${n.p.toFixed(2)}` : st === "empty" ? "⊘" : "—"}</span>
               </button>
             </li>
@@ -201,12 +199,13 @@ export function LedgerView({ ledger }: { ledger: Ledger }) {
     <>
       <PageHeader
         kicker={`Ledger / ${ledger.code}`}
-        title={<span className={long ? "block text-[clamp(36px,4.6vw,72px)]" : ""}>{ledger.buyer}</span>}
+        title={<span className={long ? "block text-[clamp(36px,4.6vw,72px)]" : ""}>{ledger.buyer.split(" ").slice(0, -1).join(" ")} <span className="whitespace-nowrap">{ledger.buyer.split(" ").slice(-1)}</span></span>}
         right={
           <div className="flex gap-6 md:gap-10">
             <div><p className="t-meta text-ink-2">Pots</p><p className="t-fig mt-2">{ledger.pots.length}</p></div>
             <div><p className="t-meta text-ink-2">Committed</p><p className="t-fig mt-2">{eur(committed, 0)}</p></div>
-            <div><p className="t-meta text-ink-2">Next draw</p><p className="t-fig mt-2 text-flow">{nd ? `~${nd} mo` : "—"}</p></div>
+            <div><p className="t-meta text-ink-2">Next draw</p><p className="t-fig mt-2 text-flow">{nd ? <>~{nd}<span className="mono ml-1 text-[0.5em] uppercase">MO</span></> : "—"}</p></div>
+            <div className="self-start"><Legend terms={["BURN", "P(T)", "RRF", "EIB", "C-23/20"]} /></div>
           </div>
         }
       />
@@ -227,6 +226,71 @@ export function LedgerView({ ledger }: { ledger: Ledger }) {
         <div className="page pt-6 pb-16 md:pt-8">
           <h2 id="table-title" className="t-label mb-2 text-ink-2">Pot table</h2>
           <PotTable pots={ledger.pots} selected={selected} onSelect={toggle} />
+        </div>
+      </section>
+    </>
+  );
+}
+
+/* ---------------- Tallinn: historical case file ---------------- */
+
+/** The one real buyer: what the loans signal would have said, and where the check stands. No live prediction. */
+export function CaseFile() {
+  const c = TALLINN_CASE;
+  const { ref, w: mw } = useWidth<HTMLDivElement>(320);
+  const w = Math.max(280, mw);
+  const H = 220, axis = 150, padL = 8, padR = 8;
+  const months = 36; // Dec 2021 -> Dec 2024
+  const x = (m: number) => padL + (m / months) * (w - padL - padR);
+  const slots = 5;
+  const matches = backtest.tallinn_ted_matches as null | { month: number; title: string }[];
+  return (
+    <>
+      <PageHeader
+        kicker="Case file · Real EIB loan · Historical"
+        title={c.buyer.replace("City of ", "")}
+        right={
+          <div className="flex gap-6 md:gap-10">
+            <div><p className="t-meta text-ink-2"><Term k="EIB">EIB</Term> loan</p><p className="t-fig mt-2">{c.amountLabel}</p></div>
+            <div><p className="t-meta text-ink-2">Signed</p><p className="t-fig mt-2">{c.signed.toUpperCase()}</p></div>
+          </div>
+        }
+      />
+      <section aria-label="Expected tender window" className="border-t border-ink">
+        <div className="page grid gap-8 py-8 md:py-10 lg:grid-cols-12 lg:gap-6">
+          <div className="flex min-w-0 flex-col items-start gap-4 lg:col-span-3">
+            <div className="w-[160px]"><Vessel fill={1} state="healthy" n={24} width={200} height={300} label="The loan pot at signature: full" /></div>
+            <span className="t-meta border border-ink px-2 py-1">Real: EIB project {c.project}</span>
+            <a href={c.sourceUrl} target="_blank" rel="noreferrer" className="t-meta inline-flex min-h-11 items-center underline underline-offset-4">EIB project sheet ↗</a>
+          </div>
+          <div className="min-w-0 lg:col-span-9">
+            <h2 className="t-label text-ink-2">Loans signal: tenders 6-24 months after signature</h2>
+            <div ref={ref} className="mt-4 w-full overflow-hidden">
+              <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={`Signed ${c.signed}; expected tender window ${c.window.from} to ${c.window.to}; matched tenders pending backtest.`}>
+                <rect x={x(c.window.fromMonth)} y={40} width={x(c.window.toMonth) - x(c.window.fromMonth)} height={axis - 40} fill="#E6F6EE" />
+                <line x1={0} x2={w} y1={axis} y2={axis} stroke="#0A0A0A" strokeWidth={1} />
+                {Array.from({ length: 4 }, (_, k) => (
+                  <g key={k}>
+                    <line x1={x(k * 12)} x2={x(k * 12)} y1={axis} y2={axis + 6} stroke="#0A0A0A" strokeWidth={1} />
+                    <text x={x(k * 12)} y={axis + 24} textAnchor={k === 0 ? "start" : k === 3 ? "end" : "middle"} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#3A3A3A">DEC {21 + k}</text>
+                  </g>
+                ))}
+                <line x1={x(0) + 1} x2={x(0) + 1} y1={20} y2={axis} stroke="#0A0A0A" strokeWidth={2} />
+                <text x={x(0) + 8} y={30} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">SIGNED</text>
+                <text x={x(c.window.fromMonth) + 8} y={58} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0E8A57">{c.window.from.toUpperCase()} → {c.window.to.toUpperCase()}</text>
+                {Array.from({ length: slots }, (_, i) => {
+                  const m = c.window.fromMonth + 2 + (i * (c.window.toMonth - c.window.fromMonth - 4)) / (slots - 1);
+                  const hit = matches?.[i];
+                  return <rect key={i} x={x(m) - 9} y={axis - 34} width={18} height={24} fill={hit ? "#fff" : "none"} stroke={hit ? "#0A0A0A" : "#8A8A8A"} strokeDasharray={hit ? undefined : "3 3"} strokeWidth={1} />;
+                })}
+              </svg>
+            </div>
+            <dl className="mt-6 grid grid-cols-1 border-t border-ink sm:grid-cols-3">
+              <div className="border-b border-line py-4 sm:border-r sm:pr-4"><dt className="t-meta text-ink-2">Expected window</dt><dd className="t-h3 mt-2">{c.window.from} – {c.window.to}</dd></div>
+              <div className="border-b border-line py-4 sm:border-r sm:px-4"><dt className="t-meta text-ink-2">Tenders matched from TED</dt><dd className="t-h3 mt-2 text-ghost">{matches ? matches.length : "—"}</dd><dd className="t-meta mt-1 text-ink-2">{matches ? "" : "Pending backtest"}</dd></div>
+              <div className="border-b border-line py-4 sm:pl-4"><dt className="t-meta text-ink-2">Live prediction</dt><dd className="t-h3 mt-2">None</dd><dd className="t-meta mt-1 text-ink-2">Window closed Dec 2023</dd></div>
+            </dl>
+          </div>
         </div>
       </section>
     </>

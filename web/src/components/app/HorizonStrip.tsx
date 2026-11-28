@@ -25,8 +25,8 @@ export function HorizonStrip({
   const phone = !useMedia("(min-width: 768px)", true);
   const { ref, w: measured } = useWidth<HTMLDivElement>(1200);
   const w = Math.max(phone ? 720 : 600, measured);
-  const H = phone ? 120 : 160;
-  const axis = phone ? 76 : 104;
+  const H = phone ? 136 : 160;
+  const axis = phone ? 72 : 96;
   const padL = 44, padR = 20;
   const x = (m: number) => padL + (Math.min(24, Math.max(0, m)) / 24) * (w - padL - padR);
   const maxEv = Math.max(1, ...alerts.map((a) => a.ev));
@@ -39,7 +39,7 @@ export function HorizonStrip({
       const r = (4 + 12 * Math.sqrt(a.ev / maxEv)) * scale;
       const jit = ((parseInt(a.id.slice(1), 10) * 37) % 9) / 9 - 0.45;
       const cx = x(a.lead + jit * 0.8);
-      let lane = lanes.findIndex((ly) => out.every((o) => o.cy !== ly || Math.abs(o.cx - cx) > o.r + r + 2));
+      let lane = lanes.findIndex((ly) => out.every((o) => o.cy !== ly || Math.abs(o.cx - cx) > o.r + r + 4));
       if (lane < 0) lane = out.length % 3;
       out.push({ a, cx, cy: lanes[lane], r });
     });
@@ -48,12 +48,13 @@ export function HorizonStrip({
   }, [alerts, w, phone, maxEv]);
 
   const stopPlaced = useMemo(() => {
-    const seen = new Map<number, number>();
-    return stops.map((s) => {
-      const n = seen.get(s.emptyAt) ?? 0;
-      seen.set(s.emptyAt, n + 1);
-      return { s, cx: x(s.emptyAt) + 12 + n * 17 * scale, cy: axis + (phone ? 22 : 28) };
+    const out: { s: Stop; cx: number; cy: number }[] = [];
+    [...stops].sort((a, b) => a.emptyAt - b.emptyAt).forEach((s) => {
+      const cx = x(s.emptyAt) + 12;
+      const near = out.filter((o) => Math.abs(o.cx - cx) < 14).length;
+      out.push({ s, cx, cy: axis + (phone ? 18 : 22) + near * 15 });
     });
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stops, w, phone]);
 
@@ -103,8 +104,8 @@ export function HorizonStrip({
         {stopPlaced.map(({ s, cx, cy }, i) => (
           <g key={s.id} className="dot-drop" style={{ animationDelay: `${(placed.length + i) * 30}ms` }}>
             <title>{`${s.buyer}: ${s.reason}`}</title>
-            <circle cx={cx} cy={cy} r={7 * (phone ? 0.85 : 1)} fill="url(#hatch-stop)" stroke="#D23A1E" strokeWidth={1} />
-            <line x1={cx - 4} y1={cy + 4} x2={cx + 4} y2={cy - 4} stroke="#D23A1E" strokeWidth={1.25} />
+            <circle cx={cx} cy={cy} r={6} fill="url(#hatch-stop)" stroke="#D23A1E" strokeWidth={1} />
+            <line x1={cx - 3.5} y1={cy + 3.5} x2={cx + 3.5} y2={cy - 3.5} stroke="#D23A1E" strokeWidth={1.25} />
           </g>
         ))}
       </svg>

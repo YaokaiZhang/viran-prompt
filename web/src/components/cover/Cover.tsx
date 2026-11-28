@@ -28,12 +28,19 @@ export function Cover() {
   useEffect(() => {
     if (!gone) return;
     try { sessionStorage.setItem(KEY, "1"); } catch {}
+    // land at the start of the story, whatever the page scroll was
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     const dur = reduced ? 200 : 1000;
     const t1 = setTimeout(() => {
       document.documentElement.dataset.lifted = "";
       window.dispatchEvent(new Event("drawdown:lifted"));
     }, Math.max(0, dur - 150));
-    const t2 = setTimeout(() => { document.documentElement.dataset.entered = ""; setSkipped(true); }, dur);
+    const t2 = setTimeout(() => {
+      document.documentElement.dataset.entered = "";
+      setSkipped(true);
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+      document.getElementById("ch-1-title")?.focus({ preventScroll: true });
+    }, dur);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [gone, reduced]);
 
@@ -42,19 +49,30 @@ export function Cover() {
     if (!el || gone || skipped) return;
     let y0: number | null = null;
     const onWheel = (e: WheelEvent) => { if (e.deltaY > 24) enter(); };
-    const onStart = (e: TouchEvent) => { y0 = e.touches[0].clientY; };
-    const onMove = (e: TouchEvent) => { if (y0 != null && y0 - e.touches[0].clientY > 50) enter(); };
+    // Some touch stacks never deliver touchmove while the root can't scroll, so check on touchend too.
+    const onStart = (e: TouchEvent) => { y0 = e.touches[0]?.clientY ?? null; };
+    const onMove = (e: TouchEvent) => { if (y0 != null && y0 - (e.touches[0]?.clientY ?? y0) > 50) enter(); };
+    const onEnd = (e: TouchEvent) => { if (y0 != null && y0 - (e.changedTouches[0]?.clientY ?? y0) > 50) enter(); y0 = null; };
+    let py: number | null = null;
+    const onPDown = (e: PointerEvent) => { if (e.pointerType !== "mouse") py = e.clientY; };
+    const onPUp = (e: PointerEvent) => { if (py != null && py - e.clientY > 50) enter(); py = null; };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !(e.target instanceof HTMLButtonElement))) { e.preventDefault(); enter(); }
     };
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("pointerdown", onPDown);
+    el.addEventListener("pointerup", onPUp);
     window.addEventListener("keydown", onKey);
     return () => {
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("pointerdown", onPDown);
+      el.removeEventListener("pointerup", onPUp);
       window.removeEventListener("keydown", onKey);
     };
   }, [enter, gone, skipped]);
@@ -68,7 +86,7 @@ export function Cover() {
       data-gone={gone ? "" : undefined}
       aria-hidden={gone || undefined}
       aria-label="Drawdown"
-      className="cover fixed inset-0 z-50 overflow-hidden bg-paper"
+      className="cover fixed inset-0 z-50 touch-none overflow-hidden bg-paper"
     >
       <VesselCanvas
         active={!gone}
@@ -81,7 +99,7 @@ export function Cover() {
       {/* corner meta */}
       <p className="t-meta absolute top-4 left-4 md:top-12 md:left-12">Drawdown // PromptHack 05</p>
       <p aria-live="polite" className={`t-meta absolute top-12 left-1/2 hidden -translate-x-1/2 transition-colors duration-[240ms] md:block ${empty ? "text-stop" : "text-ink"}`}>
-        Pot 03 · {phase === "EMPTY" ? "Empty" : phase === "FILLING" ? "Filling ···" : "Draining ···"}
+        Pot 03 · {reduced ? "60%" : phase === "EMPTY" ? "Empty" : phase === "FILLING" ? "Filling ···" : "Draining ···"}
       </p>
       <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">EU · {FACTS.viran.countries} countries</p>
       <p className="t-meta absolute bottom-4 left-4 text-ink-2 md:bottom-12 md:left-12">Simulated · {FACTS.viran.tenders.toLocaleString("en-US")} tenders indexed</p>
@@ -94,8 +112,8 @@ export function Cover() {
             <span key={l} className="cover-line" style={{ ["--i" as string]: i }}><span>{l}</span></span>
           ))}
         </h1>
-        <p className="cover-fade t-lead mt-6 max-w-[30ch] text-ink-2 md:mt-8" style={{ ["--d" as string]: "560ms" }}>
-          Follow the money. Win before the tender drops.
+        <p className="cover-fade t-lead mt-6 max-w-[36ch] text-ink-2 md:mt-8" style={{ ["--d" as string]: "560ms" }}>
+          Follow the money.<br />Win before the tender drops.
         </p>
         <p className="sr-only">A pot of committed public money fills, drains into tender notices, and goes empty: that is when to stop bidding.</p>
       </div>
