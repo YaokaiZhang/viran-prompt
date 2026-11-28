@@ -137,9 +137,9 @@ def backtest_json(r, tallinn):
 def cliff_note(cliff):
     sh = {x["month"]: x["eu_share"] for x in cliff["total"][:-1] if x["calls"] >= 200}
     lo, hi = min(sh, key=sh.get), max(sh, key=sh.get)
-    return (f"No cliff is visible yet: in full months with >= 200 TED calls the EU-funded share ranges from {sh[lo]:.0%} ({lo}) to "
-            f"{sh[hi]:.0%} ({hi}), with no drop before the deadline. The 31 Dec 2026 RRF payment deadline is a real fact; whether "
-            f"calls fall after it cannot be measured until 2027. Last month ({cliff['months'][-1]}) is partial.")
+    return (f"In this dataset's TED sample (full months with >= 200 calls) the EU-funded share of calls ranges from {sh[lo]:.0%} "
+            f"({lo}) to {sh[hi]:.0%} ({hi}). The sample is a slice of TED, so read the share, not the counts; the market-wide "
+            f"change in EU-funded calls is measured on full TED in eu_cycle.json. Last month ({cliff['months'][-1]}) is partial.")
 
 
 def caveats(M, n):
