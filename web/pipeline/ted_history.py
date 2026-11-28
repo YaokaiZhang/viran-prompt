@@ -4,6 +4,8 @@ The dataset's own TED copy starts in Dec 2025, so most (buyer, CPV division) pai
 TED for each buyer's earlier notices so PIN / RELAUNCH / EXPIRY / CADENCE can see real history.
 
     DATA_DIR=/path/with/notices.parquet CACHE_DIR=/somewhere/outside/the/repo python web/pipeline/ted_history.py
+    # recent window, same buyers, rows kept even when the dataset has the notice (dedupe on `ref` downstream):
+    python web/pipeline/ted_history.py --from 2025-12-01 --to 2026-11-27 --out ted_2026.parquet --source ted_live
 
 - One query per distinct (country, buyer name) of an EU/EEA country:
   buyer-name="<name>" AND buyer-country=<ISO3> AND publication-date>=20170101 AND publication-date<=20251130
@@ -14,6 +16,9 @@ TED for each buyer's earlier notices so PIN / RELAUNCH / EXPIRY / CADENCE can se
   titles cut to English) are cached gzipped per buyer under $CACHE_DIR/raw, so re-runs are free.
 - Output: $CACHE_DIR/ted_history.parquet with the columns load.load() produces (source='ted_archive').
   Rows whose ref is already in the dataset are dropped, so the table can be concatenated with load.load().
+  With --keep-dataset-dupes (implied by any --source other than ted_archive) those rows are kept and flagged
+  `in_dataset`; `ref` is "ted:<CC>:<publication number>", the dataset's own TED ref format, and `pub` holds the
+  bare publication number.
 - Never requests contact fields or winner names (winners can be natural persons); `winners` is always [].
 """
 import gzip
@@ -42,7 +47,9 @@ CACHE_DIR = os.environ.get("CACHE_DIR", os.path.join(SCRATCH, "ted_cache"))
 THREADS = int(os.environ.get("THREADS", "6"))
 LIMIT = 250
 MAX_PAGES = int(os.environ.get("MAX_PAGES", "20"))  # 5,000 notices per buyer name; only generic phrase matches hit it
-DATE_FROM, DATE_TO = "20170101", "20251130"
+DEFAULT_FROM, DEFAULT_TO = "20170101", "20251130"
+DATE_FROM, DATE_TO = DEFAULT_FROM, DEFAULT_TO  # set by main() from --from / --to
+SOURCE = "ted_archive"
 
 # Dataset country code -> TED buyer-country (ISO 3166-1 alpha-3). EU + EEA only (no GB, CH, INTL).
 ISO3 = {"AT": "AUT", "BE": "BEL", "BG": "BGR", "CY": "CYP", "CZ": "CZE", "DE": "DEU", "DK": "DNK", "EE": "EST",
@@ -104,7 +111,8 @@ def query_for(country, name):
 
 def cache_path(country, name):
     h = hashlib.sha1(f"{country}|{name}".encode()).hexdigest()[:16]
-    return os.path.join(CACHE_DIR, "raw", country, f"{h}.json.gz")
+    sub = "raw" if (DATE_FROM, DATE_TO) == (DEFAULT_FROM, DEFAULT_TO) else f"raw_{DATE_FROM}_{DATE_TO}"
+    return os.path.join(CACHE_DIR, sub, country, f"{h}.json.gz")
 
 
 def fetch_buyer(country, name):
@@ -263,8 +271,8 @@ def to_rows(rec, bkey_norm):
         pt = "direct_award" if veat else PT.get(n.get("procedure-type"), None if not n.get("procedure-type") else "other")
         proc = n.get("procedure-identifier") or pub
         rows.append({
-            "tid": f"tedh:{proc}|{bkey_norm}", "ref": f"ted:{country}:{pub}", "t": t,
-            "d": pd.to_datetime(n["publication-date"][:10]), "source": "ted_archive", "country": country,
+            "tid": f"tedh:{proc}|{bkey_norm}", "ref": f"ted:{country}:{pub}", "pub": pub, "t": t,
+            "d": pd.to_datetime(n["publication-date"][:10]), "source": SOURCE, "country": country,
             "title": title[:200] if isinstance(title, str) else None, "buyer": buyer, "pt": pt,
             "cpv": cpv, "nuts": nuts, "value": value, "currency": cur,
             "url": f"https://ted.europa.eu/en/notice/-/detail/{pub}",
@@ -305,6 +313,19 @@ def buyer_list(n):
 
 
 def main():
+    global DATE_FROM, DATE_TO, SOURCE
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--from", dest="date_from", default="2017-01-01", help="first publication date (YYYY-MM-DD)")
+    ap.add_argument("--to", dest="date_to", default="2025-11-30", help="last publication date (YYYY-MM-DD)")
+    ap.add_argument("--out", default="ted_history.parquet", help="file name under $CACHE_DIR")
+    ap.add_argument("--source", default="ted_archive", help="value of the `source` column")
+    ap.add_argument("--keep-dataset-dupes", action="store_true",
+                    help="keep rows whose ref is already in the dataset (default for any --source but ted_archive)")
+    a = ap.parse_args()
+    DATE_FROM, DATE_TO = a.date_from.replace("-", ""), a.date_to.replace("-", "")
+    SOURCE = a.source
+    keep_dupes = a.keep_dataset_dupes or a.source != "ted_archive"
     t0 = time.time()
     n = load.load(DATA_DIR)
     bl = buyer_list(n)
@@ -340,16 +361,17 @@ def main():
 
     df = finish(pd.concat(rows, ignore_index=True))
     df = df.drop_duplicates(["ref", "bkey"])
-    known = set(n["ref"])
-    dup = df["ref"].isin(known)
-    stats["dropped_in_dataset"] = int(dup.sum())
-    df = df[~dup].reset_index(drop=True)
+    df["in_dataset"] = df["ref"].isin(set(n["ref"]))
+    stats["in_dataset"] = int(df["in_dataset"].sum())
+    if not keep_dupes:
+        df = df[~df["in_dataset"]].reset_index(drop=True)
     os.makedirs(CACHE_DIR, exist_ok=True)
-    out = os.path.join(CACHE_DIR, "ted_history.parquet")
+    out = os.path.join(CACHE_DIR, a.out)
     df.to_parquet(out, index=False)
     stats["rows"] = len(df)
     stats["wall_s"] = round(time.time() - t0)
-    with open(os.path.join(CACHE_DIR, "ted_history_stats.json"), "w") as f:
+    stats.update({"from": DATE_FROM, "to": DATE_TO, "source": SOURCE, "kept_dataset_dupes": keep_dupes})
+    with open(os.path.join(CACHE_DIR, os.path.splitext(a.out)[0] + "_stats.json"), "w") as f:
         json.dump(stats, f, indent=1)
     print(f"wrote {out}: {len(df)} rows; {stats}", flush=True)
 

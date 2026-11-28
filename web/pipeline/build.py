@@ -16,6 +16,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import backtest as bt_mod  # noqa: E402
 import export as ex  # noqa: E402
+import modelrun  # noqa: E402
 import ted_tallinn  # noqa: E402
 from load import load, load_raw_count, tender_calls  # noqa: E402
 from rules import RULES, RULE_KEYS  # noqa: E402
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.dirname(HERE)
 OUT = os.path.join(WEB, "src", "data", "real")
 BACKTEST = os.path.join(WEB, "src", "data", "backtest.json")
+MODEL = os.path.join(WEB, "src", "data", "model.json")
 
 
 def clean(o):
@@ -140,6 +142,37 @@ def cliff_note(cliff):
             f"calls fall after it cannot be measured until 2027. Last month ({cliff['months'][-1]}) is partial.")
 
 
+def caveats(M, n):
+    end = ex.ymd(n["d"].max())
+    if M is None:
+        return [
+            "The dataset is a sample: most buyers appear with only one or two tenders, so only ~10% of a month's calls come from a "
+            "buyer + CPV division seen before. All recall numbers are bounded by that.",
+            "TED history starts Dec 2025; earlier history comes from national portals only.",
+            "Buyer matching is by country + normalised buyer name; CPV matching by division (2 digits) of the main CPV code.",
+            "Values can be framework ceilings or placeholders; currencies are as published.",
+            "Nov 2026 is a partial month (data ends " + end + ").",
+        ]
+    out = [
+        "Selection bias: the TED archive was fetched only for buyers that appear in the dataset, so every number describes those "
+        "buyers (mostly larger, repeat public buyers), not all EU buyers.",
+        "Buyer matching: TED notices are kept when the TED buyer name equals the dataset's spelling after normalisation (country + "
+        "lowercase, no accents or punctuation). Buyers that renamed, or publish under other spellings, have gaps in their history.",
+        "CPV matching is by division (2 digits) of the main CPV code; a pair is (buyer, division).",
+        "The dataset alone cannot score precision: it holds only a few percent of its buyers' TED calls, so labels come from the "
+        "complete TED record instead.",
+        "EIB loans, cohesion projects, recovery-fund payments and calendar seasonality were tested and add nothing to the score.",
+        "Documents exist only from about Jun 2026, so no document-based signal could be tested at a 3-month lead.",
+        "Values can be framework ceilings or placeholders; currencies are as published.",
+        "Data ends " + end + "; Nov 2026 is partial.",
+    ]
+    if not M["info"]["live"]:
+        out.insert(0, "This build ran without the TED 2026 file: alerts are computed from the TED archive (to Nov 2025) plus the "
+                      "dataset's own 2026 notices, which hold only a few percent of 2026 calls. Recent activity is under-counted, "
+                      "so 2027 chances are too low for most pairs.")
+    return out
+
+
 def main():
     t0 = time.time()
     data_dir = os.environ.get("DATA_DIR")
@@ -178,15 +211,38 @@ def main():
     now = n["d"].max() + pd.Timedelta(days=1)
     fw, fb = r["final_weights"], r["final_baseline_rate"]
     ctx = ex.Ctx(n, calls)
-    print("alerts ...")
-    alerts = ex.build_alerts(ctx, fw, now, horizon_end=pd.Timestamp("2027-12-31"))
     stops = ex.build_stops(ctx, now)
-    print("cases ...")
-    cases = ex.build_cases(ctx, r)
-    buyers = ex.build_buyers(ctx, alerts, stops, cases)
     cliff = ex.build_cliff(data_dir)
+    print("model (TED record) ...")
+    M = modelrun.run(n, data_dir)
+    if M is None:  # no TED cache: fall back to the rule-based alerts and cases
+        print("alerts (rules) ...")
+        alerts = ex.build_alerts(ctx, fw, now, horizon_end=pd.Timestamp("2027-12-31"))
+        cases = ex.build_cases(ctx, r)
+        buyers = ex.build_buyers(ctx, alerts, stops, cases)
+    else:
+        alerts, cases = M["alerts"], M["cases"]
+        buyers = ex.build_buyers(M["ctx"], alerts, stops, cases, max_notices=20)
+        write(MODEL, M["model"])
 
-    write(os.path.join(OUT, "alerts.json"), {
+    if M is not None:
+        hz = [k for k in alerts[0]["p_month"]] if alerts else []
+        alerts_file = {
+            "generated_from": ex.ymd(M["data_end"] + pd.Timedelta(days=1)), "window_start": hz[0] if hz else None,
+            "horizon_end": hz[-1] if hz else None, "method": "model",
+            "_definition": (
+                "Forecasting model (web/pipeline/predict.py) applied at the " + ex.ymd(M["C_prod"]) + " cut-off to every (buyer, CPV "
+                "division) pair with a notice in the last 5 years, using the complete TED record of the dataset's buyers. "
+                "p_month = the model's chance of at least one call from this pair in that month (one model per lead, trained on "
+                "recent months whose outcome is known). probability = p at peak_month. tier: likely if probability >= 0.5, watch if "
+                ">= 0.2 (measured precision in model.json). window = the 3 months around the peak; p_window_3m = chance of at "
+                "least one call in that window (a separate 3-month model, not a product of monthly chances). reasons = the "
+                "biggest contributions to the score (coef x standardised value), with evidence notices. rules = the old rules "
+                "that also fire in the window (evidence only, not in the score). Max 2 alerts per buyer; the top pairs of each tier."),
+            "alerts": alerts, "stops": stops}
+        write(os.path.join(OUT, "alerts.json"), alerts_file)
+    else:
+      write(os.path.join(OUT, "alerts.json"), {
         "generated_from": ex.ymd(now), "window_start": (now + pd.offsets.MonthBegin(0)).strftime("%Y-%m"),
         "horizon_end": "2027-12",
         "_definition": "Rules run on all data (published up to " + ex.ymd(n["d"].max()) + ") with the weights learned in the "
@@ -194,7 +250,17 @@ def main():
                        "(capped 0.95): each weight is that rule's measured monthly hit rate, so read it as 'chance of a call in "
                        "a given month of the window'. Max 2 alerts per buyer, max 25 per leading rule.",
         "alerts": alerts, "stops": stops})
-    write(os.path.join(OUT, "cases.json"), {
+    if M is not None:
+        write(os.path.join(OUT, "cases.json"), {
+            "_definition": "Real outcomes from the model's walk-forward test on the TED archive (cut-offs Jan 2024 - Aug 2025). "
+                           "hit: at the cut-off, using only earlier notices, the model gave p >= 0.5 for a call from this buyer in this "
+                           "CPV division in the month 3 months later, and the call came that month (tender). false_alarm: one of the "
+                           "highest-p pairs with no call in that month or the 3 months after. missed: a call came, but the model gave "
+                           "p < 0.1. signal = the evidence notice behind the top reason (rule = closest old rule). Showcase choice: "
+                           "one per buyer, max 2 per country and division; metrics use every pair.",
+            "cases": cases})
+    else:
+      write(os.path.join(OUT, "cases.json"), {
         "_definition": "Real outcomes from the rolling backtest. hit: flagged at a cut-off using only earlier notices, and a call "
                        "from that buyer in that CPV division was published in the month scored (3 months after the cut-off). "
                        "false_alarm: flagged with a high score, but no call came by the end of the data. missed: a call from a "
@@ -236,15 +302,22 @@ def main():
         "baseline_hit_rate": round(fb, 4),
         "documents_rule": "Not implemented: documents exist only for procedures from ~Jun 2026, so a document-based rule "
                           "could not be backtested at a >=3-month lead.",
-        "caveats": [
-            "The dataset is a sample: most buyers appear with only one or two tenders, so only ~10% of a month's calls come from a "
-            "buyer + CPV division seen before. All recall numbers are bounded by that.",
-            "TED history starts Dec 2025; earlier history comes from national portals only.",
-            "Buyer matching is by country + normalised buyer name; CPV matching by division (2 digits) of the main CPV code.",
-            "Values can be framework ceilings or placeholders; currencies are as published.",
-            "Nov 2026 is a partial month (data ends " + ex.ymd(n["d"].max()) + ").",
-        ],
+        "caveats": caveats(M, n),
         "counts": {"alerts": len(alerts), "stops": len(stops), "cases": len(cases), "buyers": len(buyers)},
+        **({} if M is None else {
+            "model": M["meta_model"],
+            "sources": {
+                **M["sources"],
+                "notes": [
+                    "Dataset: PromptHack 05 notices.parquet (TED from Dec 2025 plus national portals; a few percent of its buyers' TED calls).",
+                    "TED archive 2017-01 to 2025-11 for the dataset's buyers, from the open TED API (web/pipeline/ted_history.py).",
+                    "TED 2025-12 to 2026-11 for the same buyers (ted_2026.parquet)" + ("" if M["info"]["live"] else
+                        " - NOT available for this build: 2026 features use the dataset's own notices, and the 2026 check uses a "
+                        "random sample of buyers fetched by the ML review."),
+                    "EIB loans, Kohesio cohesion projects and RRF payments were tested and left out of the score (see model.json tested_sources).",
+                ],
+            },
+        }),
     })
     print(f"done in {time.time() - t0:.1f}s")
 

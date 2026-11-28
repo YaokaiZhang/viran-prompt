@@ -78,8 +78,11 @@ def fires_at(n: pd.DataFrame, calls: pd.DataFrame, C: pd.Timestamp) -> pd.DataFr
     g["gap"] = g.groupby(["bkey", "dv"])["d"].diff().dt.days
     agg = g.groupby(["bkey", "dv"]).agg(
         k=("tid", "size"), last=("d", "max"), grp=("grp", "last"),
-        refs=("ref", lambda s: list(s)[-3:]), value=("value", "median"), currency=("currency", "last"),
-        gap=("gap", lambda s: s[s >= 30].median())).reset_index()
+        value=("value", "median"), currency=("currency", "last"))
+    # vectorised (same result as per-group lambdas): median of gaps >= 30 d, refs of the last 3 calls
+    agg["gap"] = g[g["gap"] >= 30].groupby(["bkey", "dv"])["gap"].median()
+    agg["refs"] = g.groupby(["bkey", "dv"]).tail(3).groupby(["bkey", "dv"])["ref"].agg(list)
+    agg = agg.reset_index()
     agg = agg[(agg["k"] >= 2) & agg["gap"].notna()]
     half = (agg["gap"] * 0.25).clip(lower=45)
     nxt = agg["last"] + pd.to_timedelta(agg["gap"], unit="D")

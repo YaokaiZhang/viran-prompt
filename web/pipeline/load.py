@@ -9,6 +9,10 @@ import unicodedata
 import duckdb
 import pandas as pd
 
+TED_SOURCES = ("ted", "ted_archive", "ted_live")
+DEFAULT_TED_CACHE = "/tmp/claude-0/-home-user-viran-prompt/cb198116-8bec-5130-afbb-4f1607772e2c/scratchpad/ted_cache"
+LIVE_FROM = pd.Timestamp("2025-12-01")  # TED archive (ted_history.py) covers 2017-01-01 .. 2025-11-30
+
 # CPV division (first 2 digits) -> plain English label (CPV 2008 divisions).
 CPV_DIVISIONS = {
     "03": "Agricultural, farming & food raw materials", "09": "Fuels & energy", "14": "Mining & minerals",
@@ -101,3 +105,47 @@ def load_raw_count(data_dir: str) -> dict:
         b = con.sql(f"SELECT count(*), count(DISTINCT tender_id) FROM (SELECT tender_id FROM '{dpath}')").fetchall()[0]
         out.update({"documents": b[0], "tenders_with_documents": b[1]})
     return out
+
+
+def load_history(data_dir: str, n: pd.DataFrame | None = None, cache_dir: str | None = None):
+    """The dataset plus the TED record of its buyers, one row per notice ref.
+
+    - ted_history.parquet (TED archive 2017-01 .. 2025-11, source='ted_archive', from ted_history.py)
+    - ted_2026.parquet    (TED 2025-12 .. 2026-11, source='ted_live'), if present
+    both read from $TED_CACHE (default: the scratchpad cache; never inside the repo). Rows are deduped by ref,
+    dataset rows first. Returns (history, info). info["live"] says whether the 2026 TED file was found;
+    info["covered"] is the set of buyers (bkey) that have a TED record from the cache.
+    If the cache is missing the build still works on the dataset alone (with a printed warning).
+    """
+    n = load(data_dir) if n is None else n
+    cache_dir = cache_dir or os.environ.get("TED_CACHE", DEFAULT_TED_CACHE)
+    parts, info = [n], {"cache_dir": cache_dir, "archive": False, "live": False, "covered": set()}
+    for fname, src, key in (("ted_history.parquet", "ted_archive", "archive"), ("ted_2026.parquet", "ted_live", "live")):
+        path = os.path.join(cache_dir, fname)
+        if not os.path.exists(path):
+            print(f"  WARNING: {path} not found; continuing without it")
+            continue
+        df = pd.read_parquet(path)
+        for col in n.columns:
+            if col not in df.columns:
+                df[col] = None
+        df = df[list(n.columns)].copy()
+        df["source"] = src
+        if key == "live":
+            df = df[df["d"] >= LIVE_FROM]
+        else:
+            df = df[df["d"] < LIVE_FROM]
+        df["winners"] = df["winners"].map(lambda w: [] if w is None or w is pd.NA else list(w))
+        info[key] = True
+        info[f"{key}_rows"] = int(len(df))
+        info[f"{key}_buyers"] = int(df["bkey"].nunique())
+        info[f"{key}_last"] = df["d"].max()
+        info["covered"] |= set(df["bkey"].dropna())
+        parts.append(df)
+    h = pd.concat(parts, ignore_index=True)
+    before = len(h)
+    h = h.drop_duplicates("ref", keep="first")
+    info["deduped"] = before - len(h)
+    for col in ["d", "lot_end", "awarded_at", "ted_end", "end"]:
+        h[col] = pd.to_datetime(h[col], errors="coerce").astype("datetime64[us]")
+    return h.sort_values(["d", "ref"]).reset_index(drop=True), info

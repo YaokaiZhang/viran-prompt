@@ -55,6 +55,7 @@ class Ctx:
         self.names = n.dropna(subset=["bkey"]).groupby("bkey")["buyer"].agg(lambda s: s.value_counts().index[0])
         aw = n[(n["t"] == "award") & n["bkey"].notna()].sort_values("d")
         self.awards = aw
+        self.calls_grp = calls.dropna(subset=["bkey", "dv"]).groupby(["bkey", "dv"])["grp"].last().to_dict()
 
     def last_award(self, bkey, dv, before):
         a = self.awards[(self.awards["bkey"] == bkey) & (self.awards["dv"] == dv) & (self.awards["d"] < before)]
@@ -385,3 +386,203 @@ def cadence_stats(calls):
     gap = gap[gap >= 30]
     k = g.groupby(["bkey", "dv"]).size()
     return {"pairs_with_2plus_calls": int((k >= 2).sum()), "median_gap_days": int(gap.median()) if len(gap) else None}
+
+
+# ================================================================ model-based alerts and cases (predict.py)
+GROUP_RULE = {"pin": "PIN", "canc": "RELAUNCH", "end": "EXPIRY", "cad": "CADENCE", "pair": "CADENCE", "season": "CADENCE"}
+
+
+def _ref_what(ctx, ref):
+    r = ctx.by_ref.loc[ref]
+    return f"{TYPE_LABEL.get(r['t'], r['t'])}: “{clean_title(r['title']) or '(untitled)'}”"
+
+
+def _reason_evidence(ctx, reasons, limit=4):
+    ev, seen = [], set()
+    for rs in reasons:
+        for ref in rs["refs"]:
+            if ref in seen or ref not in ctx.by_ref.index:
+                continue
+            seen.add(ref)
+            ev.append(ctx.ev_item(ref, _ref_what(ctx, ref)))
+    return sorted(ev, key=lambda e: e["date"])[-limit:]
+
+
+def _pair_value(lk, k, C):
+    c = lk._get(lk.c, k, C)
+    c = c[pd.to_numeric(c["value"], errors="coerce") > 0].sort_values("d").tail(3)
+    if not len(c):
+        return None, None
+    cur = c["currency"].fillna("EUR").mode().iloc[0]
+    v = c.loc[c["currency"].fillna("EUR") == cur, "value"].astype(float).median()
+    return num(v), cur
+
+
+def build_model_alerts(ctx, P, lk, rows, models1, models3, C, fires_now, n_likely=240, n_watch=120, per_buyer=2):
+    """rows: production feature rows at cut-off C for leads 0..8 (pr.pair_features). One alert per pair at most."""
+    import predict as pr
+    rows = rows.copy()
+    rows["p"] = 0.0
+    for L, m in models1.items():
+        mk = rows["lead"] == L
+        rows.loc[mk, "p"] = pr.predict(m, rows[mk])
+    piv = rows.pivot_table(index=["bkey", "dv"], columns="lead", values="p", observed=True)
+    leads = sorted(models1)
+    peak = piv[leads].to_numpy().argmax(1)
+    pk = piv[leads].to_numpy().max(1)
+    cand = pd.DataFrame({"bkey": piv.index.get_level_values(0), "dv": piv.index.get_level_values(1), "peak": peak, "p": pk})
+    cand["tier"] = np.where(cand["p"] >= pr.TIERS[0][1], "likely", np.where(cand["p"] >= pr.TIERS[1][1], "watch", None))
+    cand = cand[cand["tier"].notna()].sort_values(["p", "bkey", "dv"], ascending=[False, True, True])
+    counts = {"likely": int((cand["tier"] == "likely").sum()), "watch": int((cand["tier"] == "watch").sum())}
+    picked, per_b, per_t = [], {}, {"likely": 0, "watch": 0}
+    cap = {"likely": n_likely, "watch": n_watch}
+    for r in cand.itertuples():
+        if per_b.get(r.bkey, 0) >= per_buyer or per_t[r.tier] >= cap[r.tier]:
+            continue
+        per_b[r.bkey] = per_b.get(r.bkey, 0) + 1
+        per_t[r.tier] += 1
+        picked.append(r)
+    ri = rows.set_index(["bkey", "dv", "lead"]).sort_index()
+    months = {L: (C + pd.DateOffset(months=L)).strftime("%Y-%m") for L in leads}
+    alerts = []
+    for r in picked:
+        k = (r.bkey, r.dv)
+        row_pk = ri.loc[(r.bkey, r.dv, r.peak)].copy()
+        row_pk["bkey"], row_pk["dv"] = r.bkey, r.dv
+        reasons = pr.explain(models1[r.peak], row_pk, lk, C, r.peak)
+        a = int(min(max(r.peak - 1, 0), max(models3)))
+        row_a = ri.loc[[(r.bkey, r.dv, a)]].reset_index()
+        p3 = float(pr.predict(models3[a], row_a)[0])
+        w0, w1 = C + pd.DateOffset(months=a), C + pd.DateOffset(months=a + 2)
+        f = fires_now[(fires_now["bkey"] == r.bkey) & (fires_now["dv"] == r.dv)]
+        f = f[(f["ws"] < w1 + pd.DateOffset(months=1)) & (f["we"] >= w0)]
+        rules = sorted(set(f["rule"]) - {"NEIGHBOUR"}, key=RULE_KEYS.index)
+        value, cur = _pair_value(lk, k, C)
+        ev = _reason_evidence(ctx, reasons)
+        la = ctx.last_award(r.bkey, r.dv, C)
+        if la:
+            bid_txt = f"{la['bids']} bid(s)" if la["bids"] is not None else "bid count not published"
+            ev.append({"date": la["date"], "notice_ref": la["notice_ref"], "url": la["url"],
+                       "what": f"Last award in this category: {bid_txt}" + (f", won by {la['winner']}" if la["winner"] else "")})
+            ev = sorted({e["notice_ref"]: e for e in ev}.values(), key=lambda e: e["date"])
+        grp = ctx.calls_grp.get(k)
+        alerts.append({
+            "id": f"A{len(alerts) + 1:03d}", "rank": len(alerts) + 1, "buyer": ctx.names[r.bkey], "buyer_slug": slug(r.bkey),
+            "country": r.bkey.split("|")[0], "cpv_division": r.dv, "cpv_group": grp,
+            "cpv_label": CPV_DIVISIONS.get(r.dv, f"CPV {r.dv}"),
+            "window": {"from": ym(w0), "to": ym(w1)},
+            "probability": round(float(r.p), 3), "tier": r.tier, "peak_month": months[r.peak],
+            "p_month": {months[L]: round(float(piv.loc[k, L]), 3) for L in leads},
+            "p_window_3m": round(p3, 3),
+            "reasons": [{"text": x["text"], "weight": x["weight"]} for x in reasons],
+            "evidence_refs": [ref for x in reasons for ref in x["refs"]],
+            "score_terms": [], "rules": rules,
+            "value": value, "currency": cur if value else None,
+            "last_award_bids": la["bids"] if la else None, "last_award_winner": la["winner"] if la else None,
+            "evidence": ev,
+        })
+    return alerts, counts
+
+
+def build_model_cases(ctx, P, lk, preds, models, rows3, n_hits=8, n_fp=2, n_missed=2):
+    """Real outcomes from the archive walk-forward: hits (p >= 0.5, call came in the scored month), false alarms
+    (highest p, no call in the scored month nor the 3 months after), misses (call came, p < 0.1)."""
+    import predict as pr
+    ri = rows3.set_index(["C", "bkey", "dv"]).sort_index()
+    calls = lk.c
+
+    def target(k, M0, months=1):
+        try:
+            c = calls.loc[[k]]
+        except KeyError:
+            return calls.iloc[0:0]
+        return c[(c["d"] >= M0) & (c["d"] < M0 + pd.DateOffset(months=months))].sort_values("d")
+
+    def case(h, outcome, i):
+        C = pd.Timestamp(h.C)
+        k = (h.bkey, h.dv)
+        M0 = C + pd.DateOffset(months=pr.LEAD)
+        row = ri.loc[(C, h.bkey, h.dv)].copy()
+        row["bkey"], row["dv"] = h.bkey, h.dv
+        reasons = pr.explain(models[C], row, lk, C, pr.LEAD)
+        tg = target(k, M0)
+        sig = next((x for x in reasons if x["refs"] and x["group"] in ("pin", "canc", "end")), None) or next((x for x in reasons if x["refs"]), None)
+        signal = None
+        if sig is not None and outcome == "hit":
+            ref = sig["refs"][-1]
+            s = ctx.by_ref.loc[ref]
+            signal = {"date": ymd(s["d"]), "rule": GROUP_RULE[sig["group"]], "notice_ref": ref, "title": clean_title(s["title"]), "url": s["url"]}
+        tender = None
+        if len(tg):
+            t = tg.iloc[0]
+            tender = {"date": ymd(t["d"]), "title": clean_title(t["title"]), "notice_ref": t["ref"], "url": t["url"],
+                      "value": num(t["value"]), "currency": t["currency"] if num(t["value"]) else None}
+        p = float(h.model)
+        mname = M0.strftime("%b %Y")
+        if outcome == "hit":
+            summ = (f"At the {ymd(C)} cut-off the model gave {p:.0%} for a call in {mname}, using only earlier notices. "
+                    f"The call came on {tender['date']}.")
+        elif outcome == "false_alarm":
+            summ = (f"At the {ymd(C)} cut-off the model gave {p:.0%} for a call in {mname}; no call from this buyer in this "
+                    f"division came in {mname} or the 3 months after.")
+        else:
+            summ = (f"The call came on {tender['date']}, but at the {ymd(C)} cut-off the model gave only {p:.0%}: "
+                    f"nothing in the buyer's earlier notices pointed to {mname}.")
+        prefix = {"hit": "H", "false_alarm": "F", "missed": "M"}[outcome]
+        return {
+            "id": f"{prefix}{i:02d}", "outcome": outcome, "buyer": ctx.names[h.bkey], "buyer_slug": slug(h.bkey),
+            "country": h.bkey.split("|")[0], "cpv_division": h.dv, "cpv_label": CPV_DIVISIONS.get(h.dv, ""),
+            "rules": sorted({GROUP_RULE[x["group"]] for x in reasons if x["group"] in ("pin", "canc", "end", "cad")}, key=RULE_KEYS.index),
+            "cutoff": ymd(C), "probability": round(p, 3), "signal": signal,
+            "predicted_window": {"from": ym(M0), "to": ym(M0)},
+            "tender": tender,
+            "lead_days": int((pd.Timestamp(tender["date"]) - pd.Timestamp(signal["date"])).days) if tender and signal else None,
+            "lead_days_from_cutoff": int((pd.Timestamp(tender["date"]) - C).days) if tender else None,
+            "reasons": [{"text": x["text"], "weight": x["weight"]} for x in reasons],
+            "evidence": _reason_evidence(ctx, reasons, limit=5),
+            "summary": summ,
+        }
+
+    out = []
+    hits = preds[(preds["model"] >= 0.5) & (preds["y1"] == 1)].sort_values(["model", "C"], ascending=[False, True])
+    # readable showcase: one per buyer, max 2 per country, max 2 per division; prefer a hit whose top reasons include
+    # a planned purchase, a contract end or a cancellation (metrics use every pair, this is display only)
+    seen_b, per_c, per_d, pool = set(), {}, {}, []
+    for h in hits.itertuples():
+        if h.bkey in seen_b or per_c.get(h.bkey[:2], 0) >= 2 or per_d.get(h.dv, 0) >= 2:
+            continue
+        c = case(h, "hit", 0)
+        if c["tender"] is None:
+            continue
+        seen_b.add(h.bkey); per_c[h.bkey[:2]] = per_c.get(h.bkey[:2], 0) + 1; per_d[h.dv] = per_d.get(h.dv, 0) + 1
+        pool.append(c)
+        if len(pool) >= 4 * n_hits:
+            break
+    pool.sort(key=lambda c: (-(c["signal"] is not None and c["signal"]["rule"] != "CADENCE"), -c["probability"]))
+    for i, c in enumerate(pool[:n_hits], 1):
+        c["id"] = f"H{i:02d}"
+        out.append(c)
+    fa = preds[preds["y1"] == 0].sort_values(["model", "C"], ascending=[False, True])
+    k = 0
+    for h in fa.itertuples():
+        if k >= n_fp:
+            break
+        if h.bkey in seen_b or len(target((h.bkey, h.dv), pd.Timestamp(h.C) + pd.DateOffset(months=pr.LEAD), 4)):
+            continue
+        seen_b.add(h.bkey); k += 1
+        out.append(case(h, "false_alarm", k))
+    ms = preds[(preds["y1"] == 1) & (preds["model"] < 0.1)]
+    big = []
+    for h in ms.sample(n=min(len(ms), 3000), random_state=0).itertuples():
+        tg = target((h.bkey, h.dv), pd.Timestamp(h.C) + pd.DateOffset(months=pr.LEAD))
+        v = tg[(tg["currency"] == "EUR")]["value"].astype(float).max() if len(tg) else np.nan
+        if v == v and v > 0 and h.bkey not in seen_b:
+            big.append((v, h))
+    big.sort(key=lambda x: -x[0])
+    k = 0
+    for v, h in big:
+        if k >= n_missed or h.bkey in seen_b:
+            continue
+        seen_b.add(h.bkey); k += 1
+        out.append(case(h, "missed", k))
+    return out
