@@ -16,12 +16,12 @@ export function RuleIcon({ k, size = 12, className = "" }: { k: RuleKey; size?: 
 }
 
 /** 20px tag: glyph + short label. Hover explains the rule. */
-export function RuleTag({ k }: { k: RuleKey }) {
+export function RuleTag({ k, align = "left" }: { k: RuleKey; align?: "left" | "right" }) {
   return (
     <span className="group/tag t-meta relative inline-flex h-5 items-center gap-1.5 border border-line px-1.5 whitespace-nowrap text-ink-2">
       <RuleIcon k={k} size={10} />
       {RULE_SHORT[k]}
-      <span role="tooltip" className="pointer-events-none absolute top-full left-0 z-50 mt-2 w-[240px] border border-ink bg-wash px-2 py-1.5 font-[family-name:var(--font-mono)] text-[12px] leading-snug tracking-normal whitespace-normal text-ink normal-case opacity-0 transition-opacity duration-[120ms] group-hover/tag:opacity-100">
+      <span role="tooltip" className={`tip-in pointer-events-none absolute top-full z-50 mt-2 hidden w-[240px] border border-ink bg-wash px-2 py-1.5 font-[family-name:var(--font-mono)] text-[12px] leading-snug tracking-normal whitespace-normal text-ink normal-case group-hover/tag:block ${align === "right" ? "right-0" : "left-0"}`}>
         {RULE_TIP[k]}
       </span>
     </span>
@@ -31,9 +31,9 @@ export function RuleTag({ k }: { k: RuleKey }) {
 export function RuleTags({ ks }: { ks: RuleKey[] }) {
   if (!ks.length) return null;
   return (
-    <span className="inline-flex flex-nowrap items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
       <RuleTag k={ks[0]} />
-      {ks.length > 1 && <span className="t-meta text-ink-2" title={ks.slice(1).map((k) => RULE_SHORT[k]).join(", ")}>+{ks.length - 1}</span>}
+      {ks.length > 1 && <span className="t-meta whitespace-nowrap text-ink-2" title={`Also: ${ks.slice(1).map((k) => RULE_SHORT[k]).join(", ")}`}>{ks.length === 2 ? "+1 more reason" : `+${ks.length - 1} more`}</span>}
     </span>
   );
 }

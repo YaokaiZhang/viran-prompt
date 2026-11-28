@@ -66,16 +66,16 @@ function MiniBar({ label, v, max, fmt, strong, ceiling }: { label: string; v: nu
   );
 }
 
-function Tile({ q, big, verdict, tone, children }: { q: string; big: ReactNode; verdict: ReactNode; tone: "win" | "loss"; children: ReactNode }) {
+function Tile({ q, big, sub, verdict, tone, children }: { q: string; big: ReactNode; sub: ReactNode; verdict: ReactNode; tone: "win" | "loss"; children?: ReactNode }) {
   return (
     <article className="flex flex-col gap-3 border-t-2 pt-4" style={{ borderColor: tone === "win" ? "var(--color-flow)" : "var(--color-ink)" }}>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="t-label text-ink-2">{q}</h3>
         <span className={`t-meta ${tone === "win" ? "text-flow" : "text-ink-2"}`}>{tone === "win" ? "Drawdown wins" : "Guess wins"}</span>
       </div>
-      <p className={`t-fig ${tone === "win" ? "text-flow" : ""}`}>{big}</p>
+      <p className={`t-fig ${tone === "win" ? "text-flow" : ""}`}>{big}<span className="mt-1.5 block text-ink-2">{sub}</span></p>
       <p className="text-[14px] leading-snug text-ink-2">{verdict}</p>
-      <div className="mt-auto flex flex-col gap-1.5 pt-1">{children}</div>
+      {children && <div className="mt-auto flex flex-col gap-1.5 pt-1">{children}</div>}
     </article>
   );
 }
@@ -142,15 +142,23 @@ function Weights({ b }: { b: Backtest }) {
 }
 
 /* ---------------- cases ---------------- */
+const HIT_ORDER: RuleKey[] = ["EXPIRY", "PIN", "RELAUNCH", "NEIGHBOUR", "CADENCE"];
+/** Caveats as written by the pipeline, with the product-code jargon put plainly. */
+const plain = (c: string) => c.replace(/CPV matching by division \(2 digits\) of the main CPV code/, "category matching by the first 2 digits of the main EU product code").replace(/buyer \+ CPV division/g, "buyer + category");
+/** What the signal notice said, from the case's own evidence. */
+const signalLine = (c: Case) => c.evidence.find((e) => e.notice_ref === c.signal?.notice_ref)?.what ?? (c.signal?.title ? `“${c.signal.title}”` : null);
+
 function HitCard({ c }: { c: Case }) {
+  const said = signalLine(c);
   return (
     <article className="flex flex-col gap-2.5 border border-line p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="t-label text-flow">✓ Came true</span>
-        <RuleTag k={c.signal?.rule ?? c.rules[0]} />
+        <RuleTag k={c.signal?.rule ?? c.rules[0]} align="right" />
       </div>
       <Link href={`/ledger/${c.buyer_slug}`} className="line-clamp-2 text-[15px] leading-snug font-medium hover:underline" title={c.buyer}>{c.buyer}</Link>
       <p className="t-meta -mt-1 text-ink-2">{countryName(c.country)} · {c.cpv_label}</p>
+      {said && <p className="line-clamp-2 text-[13px] leading-snug" title={said}>{said}</p>}
       {c.signal && c.tender && (
         <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-line py-2.5">
           <div><p className="t-meta text-ink-2">Signal public</p><p className="mono mt-1 text-[12px]">{fmtDate(c.signal.date)}</p></div>
@@ -189,10 +197,12 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
   const b = backtest;
   const h = b.headline, p = b.precision, sb = b.same_budget, np = b.new_pair_lift, si = b.self_improving;
   const first = b.monthly[0].month, last = b.monthly[b.monthly.length - 1].month;
-  const hits = REAL_CASES.cases.filter((c) => c.outcome === "hit");
+  // signals that point at one purchase first; the regular-rhythm hits last
+  const hits = REAL_CASES.cases.filter((c) => c.outcome === "hit").sort((x, y) => HIT_ORDER.indexOf(x.signal?.rule ?? x.rules[0]) - HIT_ORDER.indexOf(y.signal?.rule ?? y.rules[0]));
   const misses = REAL_CASES.cases.filter((c) => c.outcome !== "hit");
   const d = REAL_META.dataset;
-  const guessDef = `${b.baseline_label}. ${b.baseline_note}`;
+  const guessDef = `Flags every buyer that published a call in the same category before the cut-off. A "same month last year" guess could not be used: the EU journal's history in this data starts ${fmtDate(d.ted_from)}.`;
+  const oneIn = (v: number) => Math.round(1 / v);
   const Guess = () => <Term k={guessDef}>{GUESS.toLowerCase()}</Term>;
   return (
     <>
@@ -214,21 +224,19 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
             <p className="t-meta text-ink-2">Compared with a <Guess />: anyone who tendered this category before</p>
           </div>
           <div className="grid gap-x-8 gap-y-10 md:grid-cols-2 xl:grid-cols-4">
-            <Tile q="Flags that come true" tone="win" big={<>{(p.drawdown / p.baseline).toFixed(1)}×</>}
-              verdict={<>When Drawdown flags a buyer, a call follows more than twice as often.</>}>
+            <Tile q="Flags that come true" tone="win" big={<>1 in {oneIn(p.drawdown)}</>} sub={<>vs 1 in {oneIn(p.baseline)}</>}
+              verdict={<>Share of flags that became a call: {(p.drawdown / p.baseline).toFixed(1)}× the guess&apos;s.</>}>
               <MiniBar label="Drawdown" v={p.drawdown} max={0.06} fmt={share1} strong />
               <MiniBar label="Guess" v={p.baseline} max={0.06} fmt={share1} />
             </Tile>
-            <Tile q="First-time buyers" tone="win" big={<>{np.drawdown.toFixed(0)}×</>}
-              verdict={<>Spots buyers about to buy a category for the first time, {np.drawdown.toFixed(0)}× better than chance. The guess can&apos;t flag these at all.</>}>
-              <p className="t-meta text-ink-2">Caught {np.first_time_calls_flagged} of {n0(np.first_time_calls)} first-time calls</p>
-            </Tile>
-            <Tile q={`Calls seen ≥${h.min_lead_months} months ahead`} tone="loss" big={<>{pct1(h.drawdown_pct)} <span className="text-ink-2">vs {pct1(h.baseline_pct)}</span></>}
+            <Tile q="First-time buyers" tone="win" big={<>{np.drawdown.toFixed(0)}×</>} sub={<>{np.first_time_calls_flagged} of {n0(np.first_time_calls)} calls</>}
+              verdict={<>When a buyer tenders a category for the first time, Drawdown is {np.drawdown.toFixed(0)}× better than a random pick, but it caught only {np.first_time_calls_flagged} of {n0(np.first_time_calls)} such calls. The guess can&apos;t flag these at all.</>} />
+            <Tile q={`Calls seen ≥${h.min_lead_months} months ahead`} tone="loss" big={<>{pct1(h.drawdown_pct)}</>} sub={<>vs {pct1(h.baseline_pct)}</>}
               verdict={<>The guess catches more: it flags every repeat buyer ({n0(p.baseline_flags)} flags vs {n0(p.drawdown_flags)}). No method could pass {pct1(h.matchable_pct)} on this sample.</>}>
               <MiniBar label="Drawdown" v={h.drawdown_pct} max={12} fmt={pct1} strong ceiling={h.matchable_pct} />
               <MiniBar label="Guess" v={h.baseline_pct} max={12} fmt={pct1} ceiling={h.matchable_pct} />
             </Tile>
-            <Tile q="Same number of flags" tone="loss" big={<>{pct1(sb.drawdown_pct)} <span className="text-ink-2">vs {pct1(sb.baseline_pct)}</span></>}
+            <Tile q="Same number of flags" tone="loss" big={<>{pct1(sb.drawdown_pct)}</>} sub={<>vs {pct1(sb.baseline_pct)}</>}
               verdict={<>Cut to as many flags as Drawdown, the guess still catches slightly more calls.</>}>
               <MiniBar label="Drawdown" v={sb.drawdown_pct} max={12} fmt={pct1} strong />
               <MiniBar label="Guess" v={sb.baseline_pct} max={12} fmt={pct1} />
@@ -317,13 +325,13 @@ export function ProofView({ backtest }: { backtest: Backtest }) {
                 <tr className="border-b border-line"><td className="t-meta py-2 text-ink-2">{GUESS}</td>{b.precision_at_k.map((r) => <td key={r.k} className={`mono text-right text-[13px] ${r.baseline > r.drawdown ? "font-medium" : "text-ink-2"}`}>{Math.round(r.baseline * 100)}%</td>)}</tr>
               </tbody>
             </table>
-            <p className="mt-4 text-[14px] leading-snug text-ink-2">Its odds are about as well calibrated as the guess&apos;s, no better (<Term k="Brier skill score: 0 means as good as the baseline, above 0 better.">skill {b.brier_skill.toFixed(3)}</Term>).</p>
+            <p className="mt-4 text-[14px] leading-snug text-ink-2">Its % estimates are no more accurate than the guess&apos;s.</p>
           </div>
           <div>
             <h2 className="t-label mb-3 text-ink-2">Read with care</h2>
             <ul className="flex flex-col gap-2 text-[14px] leading-snug text-ink-2">
-              <li>A call counts as caught when its buyer and its broad category (first 2 CPV digits) match a flag.</li>
-              {REAL_META.caveats.map((c) => <li key={c}>{c}</li>)}
+              <li>A call counts as caught when its buyer and its category (first 2 digits of the EU product code) match a flag.</li>
+              {REAL_META.caveats.map((c) => <li key={c}>{plain(c)}</li>)}
             </ul>
           </div>
         </div>

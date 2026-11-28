@@ -113,8 +113,8 @@ export function Cover() {
           )}
           <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} onReady={() => setReady(true)} />
           <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Must be spent by {FACTS.rrf.paymentsDue}</span></div>
-          <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">€70M left to spend</span></div>
-          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Spending ~€9M a month</span></div>
+          <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Money left to spend</span></div>
+          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Spent month by month</span></div>
           <div ref={labels.tender} className="pin" data-side="up" data-tone="flow"><i /><b /><span className="t-meta">Tenders, months ahead</span></div>
         </div>
       ) : gl === false || reduced ? (
@@ -128,8 +128,8 @@ export function Cover() {
       <p aria-live="polite" className={`t-meta absolute top-12 left-1/2 hidden -translate-x-1/2 transition-colors duration-[240ms] md:block ${empty ? "text-stop" : "text-ink"}`}>
         {reduced ? "A buyer's fund of public money" : phase === "EMPTY" ? "⊘ Fund empty: no more tenders here" : phase === "FILLING" ? "A buyer receives public money ···" : "The money leaves as tenders ···"}
       </p>
-      <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">EU public tenders · {FACTS.viran.countries} countries</p>
-      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Illustration · {FACTS.viran.tenders.toLocaleString("en-US")} real tenders indexed</p>
+      <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">{FACTS.viran.tenders.toLocaleString("en-US")} real EU tenders · {FACTS.viran.countries} countries</p>
+      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Illustration</p>
 
       {/* headline */}
       <div className="pointer-events-none absolute top-[12svh] left-4 right-4 md:top-[20svh] md:left-12">

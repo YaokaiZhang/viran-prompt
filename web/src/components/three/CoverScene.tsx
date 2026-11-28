@@ -68,7 +68,7 @@ function Scene({ phone, labels, onPhase, pointer, playing, onReady }: { phone: b
     if (p !== phase.current) { phase.current = p; onPhase(p); }
     const bt = labels.balanceText.current;
     if (bt) {
-      const txt = i.red > 0.5 ? "⊘ Empty · stop bidding here" : `€${Math.round(70 * i.level)}M left to spend`;
+      const txt = i.red > 0.5 ? "⊘ Empty · stop bidding here" : "Money left to spend";
       if (bt.textContent !== txt) bt.textContent = txt;
       const host = labels.balance.current;
       if (host) {

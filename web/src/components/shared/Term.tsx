@@ -10,7 +10,8 @@ function Tip({ id, text, align = "center", show }: { id: string; text: string; a
     <span
       id={id}
       role="tooltip"
-      className={`pointer-events-none absolute top-full z-50 mt-2 w-max max-w-[260px] border border-ink bg-wash px-2 py-1.5 text-left font-[family-name:var(--font-mono)] text-[12px] leading-snug font-normal tracking-normal whitespace-normal text-ink normal-case transition-opacity duration-[120ms] ${pos} ${show ? "opacity-100" : "opacity-0"}`}
+      hidden={!show}
+      className={`tip-in pointer-events-none absolute top-full z-50 mt-2 w-max max-w-[260px] border border-ink bg-wash px-2 py-1.5 text-left font-[family-name:var(--font-mono)] text-[12px] leading-snug font-normal tracking-normal whitespace-normal text-ink normal-case ${pos}`}
     >
       {text}
     </span>
@@ -21,22 +22,35 @@ function Tip({ id, text, align = "center", show }: { id: string; text: string; a
 export function Term({ k, children, align }: { k: keyof typeof GLOSSARY | string; children?: ReactNode; align?: "left" | "center" | "right" }) {
   const id = useId();
   const [show, setShow] = useState(false);
+  const [side, setSide] = useState(align);
+  const ref = useRef<HTMLSpanElement>(null);
   const text = GLOSSARY[k] ?? k;
+  // the box is only laid out while shown (so it never widens the page), and flips to stay on screen
+  const open = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) {
+      const room = 276, vw = window.innerWidth;
+      const want = align ?? "center";
+      const fitsCenter = r.left + r.width / 2 - room / 2 > 8 && r.left + r.width / 2 + room / 2 < vw - 8;
+      setSide(want === "left" && r.left + room < vw - 8 ? "left" : want === "right" && r.right - room > 8 ? "right" : want === "center" && fitsCenter ? "center" : r.left + room < vw - 8 ? "left" : "right");
+    }
+    setShow(true);
+  };
   return (
-    <span className="relative inline-flex">
+    <span ref={ref} className="relative inline-flex">
       <button
         type="button"
         aria-describedby={id}
-        onMouseEnter={() => setShow(true)}
+        onMouseEnter={open}
         onMouseLeave={() => setShow(false)}
-        onFocus={() => setShow(true)}
+        onFocus={open}
         onBlur={() => setShow(false)}
-        onClick={(e) => { e.stopPropagation(); setShow((s) => !s); }}
+        onClick={(e) => { e.stopPropagation(); if (show) setShow(false); else open(); }}
         className="cursor-help underline decoration-ink-2 decoration-dotted decoration-[1.5px] underline-offset-[4px] [font:inherit] [letter-spacing:inherit] [text-transform:inherit] hover:decoration-ink"
       >
         {children ?? k}
       </button>
-      <Tip id={id} text={text} align={align} show={show} />
+      <Tip id={id} text={text} align={side} show={show} />
     </span>
   );
 }

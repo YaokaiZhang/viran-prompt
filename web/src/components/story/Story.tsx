@@ -7,13 +7,23 @@ import { Opening, CliffBars, LoanToTenders, CapGauge, CopyCascade, BookSort } fr
 import { ElectionClock, ProofLoop, Timed } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { FACTS } from "@/data/facts";
-import { REAL_ALERTS } from "@/data/real";
+import { REAL_ALERTS, REAL_BUYERS, REAL_CASES } from "@/data/real";
+import { SCORED } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
 
+/** The richest real buyer to open on: a live alert plus a past hit, else a live alert plus any past check, else the top alert by expected €. */
+const FEATURED_BUYER = (() => {
+  const live = Object.entries(REAL_BUYERS).filter(([, b]) => b.alerts.length > 0 && b.cases.length > 0);
+  const hit = live.find(([slug]) => REAL_CASES.cases.some((c) => c.buyer_slug === slug && c.outcome === "hit"));
+  const any = [...live].sort((a, b) => b[1].notice_count - a[1].notice_count)[0];
+  const top = [...SCORED].sort((a, b) => (b.ev ?? -Infinity) - (a.ev ?? -Infinity))[0];
+  return (hit ?? any)?.[0] ?? top.buyer_slug;
+})();
+
 const LINKS = [
-  { href: `/ledger/${REAL_ALERTS.alerts[0].buyer_slug}`, title: "A buyer", meta: "Real notices, and the next call we expect" },
+  { href: `/ledger/${FEATURED_BUYER}`, title: "A buyer", meta: "Real notices, a live alert and a past check" },
   { href: "/cliff", title: "EU deadline", meta: "The 31 Dec 2026 cliff · an illustration" },
   { href: "/proof", title: "Proof", meta: "Tested on the past: what worked, what didn't" },
 ];
