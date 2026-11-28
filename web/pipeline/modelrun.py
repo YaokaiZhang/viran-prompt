@@ -74,14 +74,39 @@ def rule_runs(P, cutoffs):
     return runs
 
 
-def evaluate(P, label_end, row_cutoffs, tests, shadow_from, tag, budget_ok=True):
+PLAN_ARCH_FROM = pd.Timestamp("2024-09-01")  # plans fetched from 2024: earlier fits would see no plan rows
+
+
+def plan_backtest(rows, stats, live):
+    """Polish procurement plans, with vs without, on the same rows. Sets pr.MODEL_F (plans in the score only if they
+    raise AP for Polish pairs in both the archive plan-era months and the 2026 check, without lowering overall AP)."""
+    t = time.time()
+    res = {"archive": pr.plan_eval(rows, stats, [c for c in ARCH_TESTS if c >= PLAN_ARCH_FROM], tag="archive")}
+    if live:
+        res["ted2026"] = pr.plan_eval(rows, stats, T26_TESTS, block=3, tag="2026")
+    ok = True
+    for k, r in res.items():
+        pl, al = r["pl"], r["all"]
+        ok &= (pl["plans"]["ap"] or 0) > (pl["base"]["ap"] or 0) and (al["plans"]["ap"] or 0) >= (al["base"]["ap"] or 0) - 0.002
+    res["used_in_score"] = bool(ok)
+    pr.MODEL_F = pr.FEATS + pr.PLAN_F if ok else list(pr.FEATS)
+    print(f"  plan backtest ({time.time() - t:.0f}s): used in score = {ok}", flush=True)
+    for k in ("archive", "ted2026"):
+        if k in res:
+            for sk in ("all", "pl", "pl_cold", "pl_no_call"):
+                print(f"    {k} {sk}: base {res[k][sk]['base']} | plans {res[k][sk]['plans']}", flush=True)
+    return res
+
+
+def evaluate(P, label_end, row_cutoffs, tests, shadow_from, tag, budget_ok=True, live=False):
     t = time.time()
     rows, stats = pr.build_rows(P, row_cutoffs, label_end=label_end)
     print(f"  {tag}: {len(rows)} feature rows for {len(row_cutoffs)} cut-offs ({time.time() - t:.0f}s)", flush=True)
+    plan_res = plan_backtest(rows, stats, live) if P.get("plans") is not None else None
     runs = rule_runs(P, [c for c in row_cutoffs if c >= shadow_from])
     rows = pr.add_rule_columns(rows, runs)
     preds, models, tgt = pr.compare(rows, stats, tests, runs, tag=tag)
-    return dict(rows=rows, stats=stats, runs=runs, preds=preds, models=models, tgt=tgt,
+    return dict(rows=rows, stats=stats, runs=runs, preds=preds, models=models, tgt=tgt, plan_res=plan_res,
                 methods=pr.summarise(preds, tgt, budget_ok=budget_ok))
 
 
@@ -95,12 +120,14 @@ def run(n, data_dir):
     print(f"  history {len(h)} notices; complete record {len(rec)} notices for {len(info['covered'])} buyers; "
           f"2026 TED file {'found' if info['live'] else 'MISSING (2026 features fall back to dataset notices)'}; "
           f"labels complete before {label_end.date()} ({time.time() - t0:.0f}s)", flush=True)
-    P = pr.prep(rec)
+    plans = pr.load_plans()
+    P = pr.prep(rec, plans)
+    print(f"  Polish plans: {'none (plan_items.parquet missing)' if P['plans'] is None else str(len(P['plans'])) + ' plan items of ' + str(P['plans']['bkey'].nunique()) + ' buyers'}", flush=True)
 
     # ---------------------------------------------------------------- archive walk-forward (+ 2026 on the same record if live)
     last_row = T26_TESTS[-1] if info["live"] else ARCH_TESTS[-1]
     row_cutoffs = list(pd.date_range(ROW_FROM, last_row, freq="MS"))
-    A = evaluate(P, label_end, row_cutoffs, ARCH_TESTS, SHADOW_FROM, "archive")
+    A = evaluate(P, label_end, row_cutoffs, ARCH_TESTS, SHADOW_FROM, "archive", live=info["live"])
     pa = A["preds"]
     arch_stats = A["stats"][A["stats"]["C"].isin(ARCH_TESTS)]
     print(f"  archive done ({time.time() - t0:.0f}s)", flush=True)
@@ -192,7 +219,8 @@ def run(n, data_dir):
         "trained_through": (pd.Timestamp(m3["cutoffs"][1]) + pd.DateOffset(months=pr.LEAD)).strftime("%Y-%m"),
         "_definition": (
             "Measured by web/pipeline/build.py (predict.py). Unit: a (buyer, CPV division) pair; universe: pairs with any notice "
-            "in the 5 years before the cut-off. Score: standardised logistic regression on 17 features computed only from notices "
+            "in the 5 years before the cut-off. Score: standardised logistic regression on "
+            f"{len(pr.MODEL_F)} features computed only from notices "
             "published before the cut-off; target: at least one call for tenders from that pair in the month starting 3 months "
             "after the cut-off. Labels come from the complete TED record of the dataset's buyers (TED archive 2017-2025"
             + (" + TED 2026" if info["live"] else "") + "), never from the dataset alone. AP and P@k are averaged over scored "
@@ -230,7 +258,8 @@ def run(n, data_dir):
                                           f"simple score (division similarity x country popularity x buyer size) gets {cs['p_at_500']:.1%} "
                                           f"of its top 500 flags a month right (base rate {cs['base_rate']:.2%}).")},
         "market": {k: mk[k] for k in ("wape_pair", "wape_country", "wape_country_seasonal", "forecast")},
-        "tested_sources": tested_sources(ablation),
+        "tested_sources": tested_sources(ablation, A["plan_res"], P.get("plans")),
+        "pl_plans": plan_summary(A["plan_res"], P.get("plans")),
         "dataset_labels": {"coverage_share": coverage,
                            "note": ("Share of the complete TED record's calls (Dec 2025 - Nov 2026, "
                                     + ("all covered buyers" if info["live"] else "the 2026 sample's buyers")
@@ -238,10 +267,10 @@ def run(n, data_dir):
                                       "the dataset holds that call, so dataset labels cannot measure precision.")},
     }
     meta_model = {
-        "method": "Standardised logistic regression on 17 features, one model per lead (months from cut-off to target month). "
+        "method": f"Standardised logistic regression on {len(pr.MODEL_F)} features, one model per lead (months from cut-off to target month). "
                   "p = 1 / (1 + exp(-(intercept + sum(coef * (x - mu) / sd)))). Reasons = the 3 reason groups with the largest "
                   "coef x standardised value.",
-        "features": [{"key": k, "label": pr.FEAT_LABEL[k]} for k in pr.FEATS],
+        "features": [{"key": k, "label": pr.FEAT_LABEL[k]} for k in pr.MODEL_F],
         "leads": {str(L): {k: m[k] for k in ("mu", "sd", "coef", "intercept", "n_train", "base_rate", "cutoffs")} for L, m in models1.items()},
         "window_models_3m": {str(L): {k: m[k] for k in ("mu", "sd", "coef", "intercept", "n_train", "base_rate", "cutoffs")} for L, m in models3.items()},
         "production_cutoff": C_prod.strftime("%Y-%m-%d"),
@@ -260,9 +289,46 @@ def run(n, data_dir):
                 C_prod=C_prod, data_end=data_end)
 
 
-def tested_sources(ablation):
+def plan_summary(res, plans):
+    if res is None:
+        return None
+    st = {}
+    p = os.path.join(os.environ.get("PL_CACHE", os.path.join(SCRATCH, "pl_cache")), "plan_stats.json")
+    if os.path.exists(p):
+        import json
+        st = json.load(open(p))
+    return {"used_in_score": res["used_in_score"], "fetch": st,
+            "backtest": {k: {sk: res[k][sk] for sk in ("all", "pl", "pl_cold", "pl_no_call", "pl_in_plan", "rates")} | {"months": res[k]["months"], "coefs": res[k]["coefs"]}
+                         for k in ("archive", "ted2026") if k in res}}
+
+
+def _plan_source(res, plans):
+    if res is None:
+        return []
+    f = lambda x: "-" if x is None else f"{x:.3f}"
+    parts = []
+    for k, lab in (("ted2026", "2026 check (cut-offs Mar-Aug 2026)"), ("archive", "archive plan-era (cut-offs Sep 2024-Aug 2025)")):
+        if k not in res:
+            continue
+        r = res[k]
+        parts.append(f"{lab}: AP all pairs {f(r['all']['base']['ap'])} -> {f(r['all']['plans']['ap'])}; Polish pairs "
+                     f"{f(r['pl']['base']['ap'])} -> {f(r['pl']['plans']['ap'])} (P@20 {f(r['pl']['base']['p_at_20'])} -> "
+                     f"{f(r['pl']['plans']['p_at_20'])}); Polish planned pairs with no notice in 5 years {f(r['pl_cold']['base']['ap'])} -> "
+                     f"{f(r['pl_cold']['plans']['ap'])} ({r['pl_cold']['plans']['positives']} calls in {r['pl_cold']['plans']['rows']} pair-months)")
+    rt = res.get("ted2026", res["archive"])["rates"]
+    nb = plans["bkey"].nunique() if plans is not None else 0
+    rate = (f" Of Polish pairs whose buyer has a plan, those in the plan published a call in the scored month {rt['rate_in_plan']:.1%} of the time vs "
+            f"{rt['rate_not_in_plan']:.1%} for divisions not in it.") if rt["rate_in_plan"] is not None and rt["rate_not_in_plan"] is not None else ""
+    used = "Used in the score." if res["used_in_score"] else "Not used in the score: it does not raise AP for Polish pairs in both tests."
+    return [{"key": "pl_plans", "label": "Polish annual procurement plans (e-Zamowienia)",
+             "verdict": "found" if res["used_in_score"] else "not found",
+             "detail": (f"Plans (BZP plan postepowan) of {nb} of the dataset's Polish buyers, versions published before each cut-off only, "
+                        "items mapped to CPV divisions by a text classifier. With vs without plan features, same rows: " + "; ".join(parts) + "." + rate + " " + used)}]
+
+
+def tested_sources(ablation, plan_res=None, plans=None):
     ab = {a["key"]: a for a in ablation}
-    return [
+    return _plan_source(plan_res, plans) + [
         {"key": "eib", "label": "EIB loans", "verdict": "not found",
          "detail": "Call timing of a known buyer: 101 public borrowers with TED notices 2017-2025, calls after a signed EIB loan vs "
                    "matched controls, ratio 0.77 (95% CI 0.51-1.15). No lift, so EIB loans are not in the score."},

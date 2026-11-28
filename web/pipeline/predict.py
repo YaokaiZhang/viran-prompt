@@ -56,6 +56,18 @@ SEAS_F = ["lag12", "lag24", "lag36", "same_moy_rate"]
 LOG_F = ["k_all", "k12", "k24", "b_k12", "b_kall", "lag12", "lag24", "lag36", "pin_n12", "end_inwin", "cd_k12"]
 assert sorted(BASE_F + SIG_F + SEAS_F) == sorted(FEATS) and len(FEATS) == 17
 
+# Polish annual procurement plans (fetch_pl_plans.py -> plan_items.parquet). Only plan versions published before the
+# cut-off are used; the plan year is the scored month's year. Buyers without a known plan get 0 everywhere.
+PLAN_FEATURES = [
+    ("in_plan", "Division is in the buyer's published procurement plan for that year, above EU thresholds (PL)"),
+    ("in_plan_low", "Division is only in the plan's below-EU-threshold part (PL)"),
+    ("plan_q", "A planned above-EU item in this division is due in the scored month's quarter/period (PL)"),
+    ("plan_val", "Planned value of above-EU items in this division (log PLN thousands, PL)"),
+    ("buyer_has_plan", "Buyer has a published procurement plan for that year (PL)"),
+]
+PLAN_F = [k for k, _ in PLAN_FEATURES]
+FEAT_LABEL.update(dict(PLAN_FEATURES))
+
 TIERS = [("likely", 0.5), ("watch", 0.2)]
 
 
@@ -67,7 +79,68 @@ def _obj(df, cols):
 
 
 # ------------------------------------------------------------------ data
-def prep(n):
+def load_plans(path=None):
+    """plan_items.parquet (fetch_pl_plans.py) or None. Keeps what the features and reasons need."""
+    path = path or os.environ.get("PL_PLANS", os.path.join(
+        "/tmp/claude-0/-home-user-viran-prompt/cb198116-8bec-5130-afbb-4f1607772e2c/scratchpad", "pl_cache", "plan_items.parquet"))
+    if not os.path.exists(path):
+        return None
+    it = pd.read_parquet(path)
+    it = it[it["bkey"].notna() & it["pub_date"].notna() & it["year"].notna() & it["dv1"].notna()].copy()
+    it["year"] = it["year"].astype(int)
+    it["pub_date"] = pd.to_datetime(it["pub_date"]).astype("datetime64[us]")
+    it["value_pln"] = pd.to_numeric(it["value_pln"], errors="coerce")
+    it = it[it["update"].fillna("") != "removed"]
+    return it.reset_index(drop=True)
+
+
+def plans_at(plans, C):
+    """Items of each plan's latest version published before C."""
+    v = plans[plans["pub_date"] < C]
+    if not len(v):
+        return v
+    last = v.groupby("plan_no")["version"].transform("max")
+    return v[v["version"] == last]
+
+
+def plan_block(plans, C, idx, M0):
+    """Plan features for pairs idx (MultiIndex bkey, dv) at cut-off C for the month starting M0."""
+    out = pd.DataFrame(0.0, index=idx, columns=PLAN_F)
+    if plans is None:
+        return out
+    v = plans_at(plans, C)
+    v = v[v["year"] == M0.year]
+    if not len(v):
+        return out
+    hb = set(v["bkey"])
+    out["buyer_has_plan"] = idx.get_level_values(0).isin(hb).astype(float)
+    hi = v[v["sect"] == "aboveEU"]
+    lo = v[v["sect"] != "aboveEU"]
+    s_hi = set(zip(hi["bkey"], hi["dv1"]))
+    s_lo = set(zip(lo["bkey"], lo["dv1"]))
+    keys = list(idx)
+    out["in_plan"] = np.fromiter((k in s_hi for k in keys), float, len(keys))
+    out["in_plan_low"] = np.fromiter((k in s_lo and k not in s_hi for k in keys), float, len(keys))
+    mo = M0.month
+    q = hi[(hi["month_from"] <= mo) & (hi["month_to"] >= mo)]
+    s_q = set(zip(q["bkey"], q["dv1"]))
+    out["plan_q"] = np.fromiter((k in s_q for k in keys), float, len(keys))
+    val = hi.groupby(["bkey", "dv1"])["value_pln"].sum()
+    val.index = val.index.set_names(["bkey", "dv"])
+    out["plan_val"] = np.log1p(val.reindex(idx).fillna(0).to_numpy() / 1000.0)
+    return out
+
+
+def planned_pairs(plans, C, years, known):
+    """(bkey, dv) of above-EU planned items visible at C for the given plan years, for buyers in `known`."""
+    if plans is None:
+        return pd.MultiIndex.from_tuples([], names=KEY)
+    v = plans_at(plans, C)
+    v = v[v["year"].isin(years) & (v["sect"] == "aboveEU") & v["bkey"].isin(known)]
+    return pd.MultiIndex.from_frame(v[["bkey", "dv1"]].drop_duplicates().rename(columns={"dv1": "dv"}).astype(object))
+
+
+def prep(n, plans=None):
     """Tables the features need: calls (first call notice per tender), PINs, cancellations, contract ends,
     any-notice table. `n` is the complete record (TED archive + TED 2026 [+ dataset TED rows])."""
     n = n[n["bkey"].notna() & n["dv"].notna()].copy()
@@ -82,7 +155,10 @@ def prep(n):
     ends = n.loc[n["end"].notna() & n["t"].isin(["award", "competition", "modification"]),
                  ["tid", "bkey", "dv", "d", "end", "ref"]].sort_values(["d", "ref"])
     anyn = n[["bkey", "dv", "d"]]
-    return dict(n=n, calls=calls, pins=pins, canc=canc, ends=ends, anyn=anyn)
+    if plans is not None:
+        plans = plans[plans["bkey"].isin(set(n["bkey"]))]
+    return dict(n=n, calls=calls, pins=pins, canc=canc, ends=ends, anyn=anyn, plans=plans,
+                buyers=set(n["bkey"].unique()))
 
 
 def _between(df, lo, hi):
@@ -108,7 +184,13 @@ def pair_features(P, C, leads=(LEAD,), label_end=None, sample=None, seed=0, raw=
     an = P["anyn"]
     av = an[(an["d"] < C) & (an["d"] >= C - pd.DateOffset(years=UNIVERSE_YEARS))]
     U = av.groupby(KEY)["d"].min().rename("first_seen")
+    plans = P.get("plans")
+    ext = planned_pairs(plans, C, {(C + pd.DateOffset(months=L)).year for L in leads}, P.get("buyers", set())).difference(U.index)
+    if len(ext):  # planned pairs with no notice in 5 years join the universe (all history features 0)
+        U = U.reindex(U.index.append(ext))
+        U.index = U.index.set_names(KEY)
     idx = U.index
+    is_ext = idx.isin(ext) if len(ext) else np.zeros(len(idx), bool)
     b = pd.DataFrame(index=idx)
     cv = P["calls"][P["calls"]["d"] < C]
     g = cv.groupby(KEY)
@@ -134,7 +216,7 @@ def pair_features(P, C, leads=(LEAD,), label_end=None, sample=None, seed=0, raw=
         if nm == "pin":
             b["pin_n12"] = tv[tv["d"] >= C - D(days=365)].groupby(KEY).size().reindex(idx).fillna(0)
     ev = P["ends"][P["ends"]["d"] < C].drop_duplicates("tid", keep="last")  # latest visible end per tender
-    yrs_hist = ((C - U).dt.days / 365.25).clip(lower=1)
+    yrs_hist = ((C - U).dt.days / 365.25).clip(lower=1).fillna(1)
     cv5 = cv[cv["d"] >= C - pd.DateOffset(years=UNIVERSE_YEARS)]  # same window as yrs_hist, so the rate is a share
     cvm = cv5.assign(moy=cv5["d"].dt.month, yr=cv5["d"].dt.year)
 
@@ -163,6 +245,8 @@ def pair_features(P, C, leads=(LEAD,), label_end=None, sample=None, seed=0, raw=
         sm = cvm[cvm["moy"] == M0.month].drop_duplicates(KEY + ["yr"]).groupby(KEY).size().reindex(idx).fillna(0)
         f["same_moy_rate"] = (sm / yrs_hist).to_numpy()
         f = f[FEATS].astype(np.float32)
+        f[PLAN_F] = plan_block(plans, C, idx, M0).to_numpy(np.float32)
+        f["ext"] = is_ext.astype(np.int8)
         for m, col in ((1, "y1"), (3, "y3")):
             known = label_end is None or M0 + pd.DateOffset(months=m) <= label_end
             f[col] = labels(P, C, months=m, lead=L, index=idx).to_numpy() if known else np.int8(-1)
@@ -277,8 +361,12 @@ def rules_score(train_runs, train_rows, te):
 
 
 # ------------------------------------------------------------------ model
-def fit(rows, feats=FEATS, y="y1", sample=FIT_SAMPLE, seed=0, C_reg=1.0):
+MODEL_F = list(FEATS)  # features of the scored model; modelrun adds PLAN_F when the plan backtest says they help
+
+
+def fit(rows, feats=None, y="y1", sample=FIT_SAMPLE, seed=0, C_reg=1.0):
     """Standardised logistic regression. Returns a plain dict (JSON-able)."""
+    feats = list(feats or MODEL_F)
     tr = rows[rows[y] >= 0]
     if sample and len(tr) > sample:
         tr = tr.sample(n=sample, random_state=seed)
@@ -308,8 +396,47 @@ def iso(train_score, train_y):
 # ------------------------------------------------------------------ explanations
 GROUPS = {"pair": ["k_all", "k12", "k24", "recent"], "buyer": ["b_k12", "b_kall"], "market": ["cd_k12"], "share": ["b_share"],
           "pin": ["pin_open", "pin_n12"], "canc": ["canc_open"], "end": ["end_inwin"], "cad": ["cad_near"],
-          "season": ["lag12", "lag24", "lag36", "same_moy_rate"]}
+          "season": ["lag12", "lag24", "lag36", "same_moy_rate"], "plan": PLAN_F}
 GROUP_OF = {f: g for g, fs in GROUPS.items() for f in fs}
+PLAN_URL = "https://ezamowienia.gov.pl/mo-client-board/bzp/tender-details/{}"
+
+
+def plan_fact(plans, k, C, M0):
+    """The buyer's planned item for pair k in M0's year, from plan versions published before C (or None).
+    Returns text, the plan notice (number of the version used, publication date, URL)."""
+    if plans is None:
+        return None
+    v = plans_at(plans[plans["bkey"] == k[0]], C)
+    v = v[(v["year"] == M0.year) & (v["dv1"] == k[1])]
+    if not len(v):
+        return None
+    v = v.assign(hi=(v["sect"] == "aboveEU").astype(int),
+                 inq=((v["month_from"] <= M0.month) & (v["month_to"] >= M0.month)).astype(int))
+    it = v.sort_values(["hi", "inq", "value_pln"], ascending=False, na_position="last").iloc[0]
+    subj = " ".join(str(it["subject"]).split())
+    subj = subj if len(subj) <= 80 else subj[:79].rsplit(" ", 1)[0] + "…"
+    when = ""
+    if pd.notna(it["month_from"]):
+        a, b = int(it["month_from"]), int(it["month_to"])
+        if a % 3 == 1 and b == a + 2:
+            when = f", planned Q{(a + 2) // 3}"
+        elif a % 3 == 1 and b % 3 == 0 and b > a:
+            when = f", planned Q{(a + 2) // 3}-Q{b // 3}"
+        elif a == b:
+            when = f", planned {MON[a - 1]}"
+        else:
+            when = f", planned {MON[a - 1]}-{MON[b - 1]}"
+    val = ""
+    if pd.notna(it["value_pln"]) and it["value_pln"] >= 1000:
+        x = float(it["value_pln"])
+        val = f", ~PLN {x / 1e6:.1f}m" if x >= 1e6 else f", ~PLN {x / 1e3:.0f}k"
+    more = f" (+{len(v) - 1} more item{'s' if len(v) > 2 else ''})" if len(v) > 1 else ""
+    num = f"{it['plan_no']}/{int(it['version']):02d}/P"
+    return {"text": f"In the buyer's {M0.year} procurement plan: {subj}{when}{val}{more}",
+            "notice": num, "date": pd.Timestamp(it["pub_date"]).strftime("%Y-%m-%d"),
+            "url": PLAN_URL.format(num.replace("/", "%2F").replace(" ", "%20")), "subject": subj}
+
+
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -422,6 +549,11 @@ def explain(model, row, lk, C, lead, top=3):
             if yrs:
                 text = f"Called in {MON[M0.month - 1]} in {_and(yrs[-3:])}"
                 refs = sm["ref"].tolist()[-2:]
+        elif gname == "plan" and row.get("in_plan", 0) + row.get("in_plan_low", 0) > 0:
+            pf = plan_fact(lk.P.get("plans"), k, C, M0)
+            if pf:
+                out.append({"text": pf["text"], "weight": round(float(w), 2), "refs": [], "group": gname, "plan": pf})
+                continue
         if text:
             out.append({"text": text, "weight": round(float(w), 2), "refs": refs, "group": gname})
     return out
@@ -483,7 +615,7 @@ def seg_metrics(te, p, mask):
             "p_at_100": round(float(np.mean(p100)), 3) if p100 else None}
 
 
-METHOD_LABEL = {"model": "Drawdown model (logistic, 17 features)", "rules": "Current rules (PIN, relaunch, expiry, cadence; learned weights)",
+METHOD_LABEL = {"model": "Drawdown model (logistic regression)", "rules": "Current rules (PIN, relaunch, expiry, cadence; learned weights)",
                 "calls_12m": "Calls in the last 12 months", "same_month_last_year": "Same month last year", "repeat_buyer": "Repeat buyer"}
 
 
@@ -539,6 +671,8 @@ def ablation(rows, stats, tests, block=5):
     sets = [("counts", "Counts and recency only (8 features)", BASE_F),
             ("signals", "+ planned purchases, cancellations, contract ends, cadence (13)", BASE_F + SIG_F),
             ("seasonality", "+ same month in earlier years (all 17)", BASE_F + SIG_F + SEAS_F)]
+    if (L3["buyer_has_plan"] > 0).any():
+        sets.append(("plans", "+ Polish procurement plans (22)", BASE_F + SIG_F + SEAS_F + PLAN_F))
     preds = {k: [] for k, _, _ in sets}
     tes, clim = [], []
     for i in range(0, len(tests), block):
@@ -632,3 +766,73 @@ def market(P, complete_end, horizon_months, top=40):
     return {"wape_pair": wape(Y), "wape_country": wape(Yc), "wape_country_seasonal": wape(Yc, seasonal=True),
             "forecast": fc, "series": int(Y.shape[1]), "trailing_from": Y.index[-12].strftime("%Y-%m"),
             "trailing_to": Y.index[-1].strftime("%Y-%m")}
+
+
+# ------------------------------------------------------------------ Polish procurement plans: with vs without
+def plan_eval(rows, stats, tests, block=4, tag=""):
+    """Walk-forward, blocks of `block` test months (each fitted on cut-offs closed before the block's first month, same
+    training sample for both). Scores the same rows (universe incl. planned pairs) with FEATS and FEATS + PLAN_F, pooled,
+    and a PL-only fit. Reports AP / P@20 / P@100 overall, for Polish pairs, Polish pairs not in the 5-year universe
+    (planned pairs with no notice: cold start) and Polish pairs with no call yet."""
+    tgt = dict(zip(stats.loc[stats["lead"] == LEAD, "C"], stats.loc[stats["lead"] == LEAD, "tgt_pairs"]))
+    L3 = rows[rows["lead"] == LEAD]
+    tests = [pd.Timestamp(c) for c in tests]
+    out = {k: [] for k in ("base", "plans", "pl_base", "pl_plans")}
+    tes, clim = [], []
+    coefs = []
+    for i in range(0, len(tests), block):
+        blk = tests[i:i + block]
+        tr_all = L3[(L3["C"] <= blk[0] - pd.DateOffset(months=4)) & (L3["y1"] >= 0)]
+        tr = tr_all.sample(n=min(len(tr_all), FIT_SAMPLE), random_state=0)
+        te = L3[L3["C"].isin(blk)]
+        tes.append(te)
+        clim.append(np.full(len(te), tr["y1"].mean()))
+        mb, mp = fit(tr, feats=FEATS, sample=None), fit(tr, feats=FEATS + PLAN_F, sample=None)
+        coefs.append({"block": str(blk[0].date()), **{f: round(c, 3) for f, c in zip(mp["features"], mp["coef"]) if f in PLAN_F}})
+        out["base"].append(predict(mb, te))
+        out["plans"].append(predict(mp, te))
+        trp = tr_all[tr_all["bkey"].astype(str).str.startswith("PL|")]
+        pb, pp = fit(trp, feats=FEATS, sample=None), fit(trp, feats=FEATS + PLAN_F, sample=None)
+        ispl = te["bkey"].astype(str).str.startswith("PL|").to_numpy()
+        for key, m in (("pl_base", pb), ("pl_plans", pp)):
+            s = np.full(len(te), np.nan)
+            s[ispl] = predict(m, te[ispl])
+            out[key].append(s)
+        print(f"  {tag} plans block {blk[0].date()}: plan coefs {coefs[-1]}", flush=True)
+    te = pd.concat(tes)
+    pred = {k: np.concatenate(v) for k, v in out.items()}
+    ispl = te["bkey"].astype(str).str.startswith("PL|").to_numpy()
+    segs = {"all": np.ones(len(te), bool), "pl": ispl, "pl_cold": ispl & (te["ext"].to_numpy() == 1),
+            "pl_no_call": ispl & (te["k_all_raw"].to_numpy() == 0), "pl_in_plan": ispl & (te["in_plan"].to_numpy() > 0)}
+
+    def seg(p, m):
+        d = pd.DataFrame({"C": te["C"].to_numpy(), "y": te["y1"].to_numpy(), "p": p})[m]
+        ap, p20, p100 = [], [], []
+        for C, g in d.groupby("C"):
+            if g["y"].sum() == 0:
+                continue
+            ap.append(average_precision_score(g["y"], g["p"]))
+            gs = g.sort_values("p", ascending=False, kind="stable")
+            p20.append(gs["y"].iloc[:20].mean())
+            p100.append(gs["y"].iloc[:100].mean())
+        return {"rows": int(m.sum()), "positives": int(d["y"].sum()), "base_rate": round(float(d["y"].mean()), 4) if len(d) else None,
+                "ap": round(float(np.mean(ap)), 3) if ap else None, "p_at_20": round(float(np.mean(p20)), 3) if p20 else None,
+                "p_at_100": round(float(np.mean(p100)), 3) if p100 else None}
+
+    res = {}
+    for sk, m in segs.items():
+        res[sk] = {"base": seg(pred["base"], m), "plans": seg(pred["plans"], m)}
+        if sk != "all":
+            res[sk]["pl_only_base"] = seg(pred["pl_base"], m)
+            res[sk]["pl_only_plans"] = seg(pred["pl_plans"], m)
+    # in-plan hit rate vs not, PL pairs of buyers with a plan
+    hp = ispl & (te["buyer_has_plan"].to_numpy() > 0)
+    y = te["y1"].to_numpy()
+    inp = te["in_plan"].to_numpy() > 0
+    res["rates"] = {"pl_buyer_has_plan_rows": int(hp.sum()),
+                    "rate_in_plan": round(float(y[hp & inp].mean()), 4) if (hp & inp).any() else None,
+                    "rate_not_in_plan": round(float(y[hp & ~inp].mean()), 4) if (hp & ~inp).any() else None,
+                    "rate_cold_in_plan": round(float(y[hp & inp & (te["ext"].to_numpy() == 1)].mean()), 4) if (hp & inp & (te["ext"].to_numpy() == 1)).any() else None}
+    res["coefs"] = coefs
+    res["months"] = [str(c.date()) for c in tests]
+    return res

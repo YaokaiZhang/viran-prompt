@@ -397,15 +397,22 @@ def _ref_what(ctx, ref):
     return f"{TYPE_LABEL.get(r['t'], r['t'])}: “{clean_title(r['title']) or '(untitled)'}”"
 
 
+def _plan_ev(pf):
+    return {"date": pf["date"], "notice_ref": "ezamowienia:PL:" + pf["notice"], "url": pf["url"],
+            "what": f"Procurement plan (e-Zamówienia, Polish national portal): “{pf['subject']}”"}
+
+
 def _reason_evidence(ctx, reasons, limit=4):
-    ev, seen = [], set()
+    ev, seen, pev = [], set(), []
     for rs in reasons:
+        if rs.get("plan"):
+            pev.append(_plan_ev(rs["plan"]))
         for ref in rs["refs"]:
             if ref in seen or ref not in ctx.by_ref.index:
                 continue
             seen.add(ref)
             ev.append(ctx.ev_item(ref, _ref_what(ctx, ref)))
-    return sorted(ev, key=lambda e: e["date"])[-limit:]
+    return sorted(sorted(ev, key=lambda e: e["date"])[-limit:] + pev, key=lambda e: e["date"])
 
 
 def _pair_value(lk, k, C):
@@ -465,6 +472,11 @@ def build_model_alerts(ctx, P, lk, rows, models1, models3, C, fires_now, n_likel
             ev.append({"date": la["date"], "notice_ref": la["notice_ref"], "url": la["url"],
                        "what": f"Last award in this category: {bid_txt}" + (f", won by {la['winner']}" if la["winner"] else "")})
             ev = sorted({e["notice_ref"]: e for e in ev}.values(), key=lambda e: e["date"])
+        pf = next((x["plan"] for x in reasons if x.get("plan")), None)
+        if pf is None and P.get("plans") is not None:  # not a reason in the score: shown as a plain fact in the evidence
+            pf = pr.plan_fact(P["plans"], k, C, C + pd.DateOffset(months=int(r.peak)))
+            if pf:
+                ev = sorted(ev + [_plan_ev(pf)], key=lambda e: e["date"])
         grp = ctx.calls_grp.get(k)
         alerts.append({
             "id": f"A{len(alerts) + 1:03d}", "rank": len(alerts) + 1, "buyer": ctx.names[r.bkey], "buyer_slug": slug(r.bkey),
@@ -480,6 +492,8 @@ def build_model_alerts(ctx, P, lk, rows, models1, models3, C, fires_now, n_likel
             "value": value, "currency": cur if value else None,
             "last_award_bids": la["bids"] if la else None, "last_award_winner": la["winner"] if la else None,
             "evidence": ev,
+            **({"plan": {"text": pf["text"], "notice_ref": pf["notice"], "date": pf["date"], "url": pf["url"],
+                         "in_score": any(x.get("plan") for x in reasons)}} if pf else {}),
         })
     return alerts, counts
 

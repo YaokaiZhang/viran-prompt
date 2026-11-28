@@ -96,6 +96,46 @@ def phase_list():
     return df
 
 
+def phase_ours():
+    """Plans of our buyers searched directly by their national ids (agent A's buyer_ids_PL: NIP / REGON) and by exact
+    name, so the detail phase need not wait for the all-Poland list. Output: list_ours.parquet (same columns)."""
+    b, norm_name = our_buyers()
+    q = []
+    if os.path.exists(IDS):
+        ids = pd.read_parquet(IDS)
+        ids = ids[ids["id_kind"].isin(["NIP", "REGON", "NIP?", "REGON?"]) & ids["bkey"].isin(set(b["bkey"]))]
+        q += [("OrganizationNationalId", x) for x in ids["id_norm"].dropna().unique()]
+    names = b.groupby("bkey")["buyer"].agg(lambda s: s.value_counts().index[0])
+    q += [("OrganizationName", x[:120]) for x in names]
+    out_p = os.path.join(CACHE, "list_ours.json")
+    done = json.load(open(out_p)) if os.path.exists(out_p) else {}
+
+    def one(fq):
+        f, v = fq
+        key = f + "=" + v
+        if key in done:
+            return key, done[key]
+        rows = []
+        for page in range(1, 40):
+            r = get("Board/Search", NoticeType="TenderPlanNotice", PublicationDateFrom=LIST_FROM.isoformat(),
+                    PublicationDateTo=dt.date.today().isoformat(), PageNumber=page, **{f: v})
+            rows += [{k: x.get(k) for k in KEEP_LIST} for x in r]
+            if len(r) < 10:
+                break
+        return key, rows
+
+    with cf.ThreadPoolExecutor(THREADS) as ex:
+        for i, (k, rows) in enumerate(ex.map(one, q)):
+            done[k] = rows
+            if i % 100 == 0:
+                json.dump(done, open(out_p, "w"), ensure_ascii=False)
+                print(f"  ours {i}/{len(q)}", flush=True)
+    json.dump(done, open(out_p, "w"), ensure_ascii=False)
+    df = pd.DataFrame([r for v in done.values() for r in v]).drop_duplicates("noticeNumber")
+    df.to_parquet(os.path.join(CACHE, "list_ours.parquet"))
+    print(f"ours: {len(df)} plans from {len(q)} queries")
+
+
 # ------------------------------------------------------------------ matching plans to our buyers
 def norm_nip(x):
     x = re.sub(r"\D", "", str(x or ""))
@@ -125,30 +165,20 @@ def match_plans(pl):
     pl["nip"] = pl["organizationNationalId"].map(norm_nip)
     pl["nk"] = pl["organizationName"].map(norm_name)
     pl["bkey"], pl["method"] = None, None
-    if os.path.exists(IDS):
-        ids = pd.read_parquet(IDS)
-        col = next((c for c in ("id_norm", "nip", "NIP", "national_id") if c in ids.columns), None)
-        if col:
-            ids = ids.assign(nip=ids[col].map(norm_nip)).dropna(subset=["nip"])
-            if "id_kind" in ids.columns:
-                ids = ids[ids["id_kind"].isin(["NIP", "REGON"])]
-            ids = ids[ids["bkey"].isin(set(b["bkey"]))]
-            # an id shared by name variants: keep the bkey with the most notices
-            ids = ids.sort_values("n_notices", ascending=False) if "n_notices" in ids.columns else ids
-            m = ids.drop_duplicates("nip").set_index("nip")["bkey"]
-            hit = pl["nip"].map(m)
-            m2 = m.copy()
-            m2.index = m2.index.str.lstrip("0")
-            hit = hit.fillna(pl["nip"].str.lstrip("0").map(m2[~m2.index.duplicated()]))
-            pl.loc[hit.notna(), "bkey"] = hit[hit.notna()]
-            pl.loc[hit.notna(), "method"] = "nip"
-    nk2b = b.drop_duplicates("nk").set_index("nk")["bkey"]
-    by_key = pd.Series({k: k for k in b["bkey"].unique()})
-    todo = pl["bkey"].isna()
-    hit = ("PL|" + pl.loc[todo, "nk"].fillna("")).map(by_key)
-    hit = hit.fillna(pl.loc[todo, "nk"].map(nk2b))
-    pl.loc[hit[hit.notna()].index, "bkey"] = hit[hit.notna()]
-    pl.loc[hit[hit.notna()].index, "method"] = "name"
+    pl["id_unit"] = False
+    import buyer_match  # agent A's matcher: id (name-checked), exact name, name without "(...)"
+    ref = buyer_match.Reference.load()
+    ids = {i for (c, i) in ref.id_bkeys if c == "PL"}
+    cand = pl["nip"].isin(ids) | pl["nip"].str.lstrip("0").isin({i.lstrip("0") for i in ids}) | pl["nk"].map(
+        lambda k: ("PL", buyer_match.fold(k)) in ref.by_name if k else False)
+    sub = pl[cand].assign(country="PL")
+    if len(sub):
+        m = buyer_match.match(sub, "country", "organizationName", id_col="organizationNationalId", ref=ref)
+        ok = m["is_match"] & m["bkey"].isin(set(b["bkey"]))
+        pl.loc[ok[ok].index, "bkey"] = m.loc[ok, "bkey"]
+        pl.loc[ok[ok].index, "method"] = m.loc[ok, "method"].replace({"id": "nip"})
+        unit = m["method"].eq("id_unit")
+        pl.loc[unit[unit].index, "id_unit"] = True
     if os.path.exists(LLM):
         llm = pd.read_parquet(LLM)
         if {"bkey", "relation"} <= set(llm.columns):
@@ -167,11 +197,6 @@ def match_plans(pl):
             hit = hit[hit.notna()]
             pl.loc[hit.index, "bkey"] = hit
             pl.loc[hit.index, "method"] = "llm"
-    # a NIP matched by name once is the same buyer for all its plans
-    nipmap = pl.dropna(subset=["bkey", "nip"]).drop_duplicates("nip").set_index("nip")
-    todo = pl["bkey"].isna() & pl["nip"].isin(nipmap.index)
-    pl.loc[todo, "bkey"] = pl.loc[todo, "nip"].map(nipmap["bkey"])
-    pl.loc[todo, "method"] = pl.loc[todo, "nip"].map(nipmap["method"]) + "+nip"
     return pl, b
 
 
@@ -181,21 +206,40 @@ MONTHS_PL = {"stycz": 1, "luty": 2, "lut": 2, "marz": 3, "kwie": 4, "maj": 5, "c
              "paźdz": 10, "pazdz": 10, "listop": 11, "grud": 12}
 
 
+def _q(x):
+    x = x.upper()
+    return ROMAN.get(x) or (int(x) if x.isdigit() and 1 <= int(x) <= 4 else None)
+
+
 def parse_term(s):
-    """'IV kwartał 2026' / 'II-III kwartał' / '03.2026' / 'marzec 2026' -> (first month, last month) or (None, None)."""
-    s0 = (s or "").strip()
-    s = s0.lower().replace(" ", "")
-    m = re.match(r"(iv|iii|ii|i|[1-4])(?:kw|kwarta|\.|-|–|kw\.)?(?:[-–](iv|iii|ii|i|[1-4]))?.*kwarta", s)
+    """Planned start -> (first month, last month) or (None, None). Handles 'IV kwartał 2026', 'kwartał 1', 'Q2', 'II kw.',
+    'I-II kw.', 'I', '03.2026', 'marzec 2026', 'styczeń-luty'."""
+    s = (s or "").strip().lower()
+    mm = re.match(r"(\d{1,2})\s*[./-]\s*20\d\d", s)
+    if mm and 1 <= int(mm.group(1)) <= 12:
+        return int(mm.group(1)), int(mm.group(1))
+    for w, n in (("pierwsz", "i"), ("drug", "ii"), ("trzec", "iii"), ("czwart", "iv")):
+        s = re.sub(w + r"\w*", n, s)
+    s = re.sub(r"\s*[/,]\s*(?:(?:iv|iii|ii|i)\s*[/,]\s*)*", "-", s)
+    s = re.sub(r"\b20\d\d\b|\br\.?$", " ", s).replace("–", "-").replace("—", "-")
+    s = re.sub(r"\s+", " ", s).strip(" .,")
+    R = r"(iv|iii|ii|i|[1-4])"
+    m = (re.fullmatch(rf"(?:kwarta\w*|kw\.?|q)\s*{R}\.?(?:\s*-\s*{R})?", s)
+         or re.fullmatch(rf"{R}\.?(?:\s*-\s*{R}\.?)?\s*(?:kwarta\w*|kw\.?|q)?\.?(?:\s.*)?", s)
+         or re.fullmatch(rf"q{R}(?:\s*-\s*q?{R})?", s))
     if m:
-        q1 = ROMAN.get(m.group(1).upper()) or int(m.group(1))
-        q2 = ROMAN.get((m.group(2) or "").upper()) or (int(m.group(2)) if m.group(2) and m.group(2).isdigit() else q1)
-        return 3 * q1 - 2, 3 * q2
-    m = re.match(r"(\d{1,2})[./-](\d{4})", s)
-    if m and 1 <= int(m.group(1)) <= 12:
-        return int(m.group(1)), int(m.group(1))
-    for k, v in MONTHS_PL.items():
-        if s.startswith(k):
-            return v, v
+        q1, q2 = _q(m.group(1)), _q(m.group(2)) if m.group(2) else None
+        if q1:
+            q2 = q2 if q2 and q2 >= q1 else q1
+            return 3 * q1 - 2, 3 * q2
+    m = re.fullmatch(r"(\d{1,2})[./-]?(?:\s*-\s*(\d{1,2}))?\.?", s)
+    if m and 1 <= int(m.group(1)) <= 12 and "." in (s + ".") and re.search(r"[./]", s):
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) and a <= int(m.group(2)) <= 12 else a
+        return a, b
+    found = [v for w in re.split(r"[\s,/-]+", s) for k, v in MONTHS_PL.items() if w.startswith(k)]
+    if found:
+        return min(found), max(found)
     return None, None
 
 
@@ -214,7 +258,6 @@ def parse_notice(h, number):
     toks = tokens(h)
     head = " ".join(toks[:12])
     ym = re.search(r"na rok\s*((?:\d\s*){4})", head)
-    vm = re.search(r"Wersja nr\s*(\d+)", head)
     pm = re.search(r"w dniu\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", head)
     nip = None
     for i, x in enumerate(toks[:40]):
@@ -247,7 +290,7 @@ def parse_notice(h, number):
         items.append(dict(pos=x, sect="aboveEU" if m.group(1) == "2" else "belowEU", kind={"1": "works", "2": "supplies", "3": "services"}[m.group(2)],
                           subject=subj[:300], procedure=proc[:120], value_pln=float(v) if re.fullmatch(r"\d+(\.\d+)?", v) else None,
                           term=term[:40], m_from=m1, m_to=m2, update=upd))
-    return dict(number=number, plan_year=int(ym.group(1).replace(" ", "")) if ym else None, version=int(vm.group(1)) if vm else None,
+    return dict(number=number, plan_year=int(ym.group(1).replace(" ", "")) if ym else None, version=int(number.rsplit("/", 2)[1]),
                 pub_date=f"{pm.group(3)}-{int(pm.group(2)):02d}-{int(pm.group(1)):02d}" if pm else None,
                 buyer_name=name, nip=norm_nip(nip), items=items)
 
@@ -281,7 +324,11 @@ def versions_to_fetch(latest):
 
 def phase_detail():
     os.makedirs(os.path.join(CACHE, "notices"), exist_ok=True)
-    pl = pd.read_parquet(os.path.join(CACHE, "plans_list.parquet"))
+    parts = [pd.read_parquet(os.path.join(CACHE, f)) for f in ("plans_list.parquet", "list_ours.parquet") if os.path.exists(os.path.join(CACHE, f))]
+    pl = pd.concat(parts).drop_duplicates("noticeNumber")
+    # a plan can show under an older latest-version number in one listing: keep its highest version
+    pl["_v"] = pl["noticeNumber"].str.extract(r"/(\d+)/P$")[0].astype(int)
+    pl = pl.sort_values("_v").drop_duplicates("bzpNumber", keep="last").drop(columns="_v")
     pl, _ = match_plans(pl)
     pl.drop(columns=["nk"]).to_parquet(os.path.join(CACHE, "plans_matched.parquet"))
     mine = pl[pl["bkey"].notna()].copy()
@@ -344,7 +391,8 @@ def phase_items():
     it["dv2"], it["p2"] = cls[top[:, 1]], P[np.arange(len(P)), top[:, 1]].round(3)
     it = it.rename(columns={"m_from": "month_from", "m_to": "month_to"})
     it.to_parquet(os.path.join(CACHE, "plan_items.parquet"))
-    st = {"plans_listed_poland": int(len(pd.read_parquet(os.path.join(CACHE, "plans_list.parquet")))),
+    lp = os.path.join(CACHE, "plans_list.parquet")
+    st = {"plans_listed_poland": int(len(pd.read_parquet(lp))) if os.path.exists(lp) else None,
           "plans_ours": int(pl["bzpNumber"].nunique()), "buyers_ours": int(pl["bkey"].nunique()),
           "versions_parsed": int(it.groupby(["plan_no", "version"]).ngroups), "items": int(len(it)),
           "items_by_year": {str(k): int(v) for k, v in it.drop_duplicates(["plan_no", "version", "pos"]).groupby("year").size().items()},
@@ -399,6 +447,8 @@ def phase_bzp():
 if __name__ == "__main__":
     os.makedirs(CACHE, exist_ok=True)
     ph = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if ph in ("ours", "all"):
+        phase_ours()
     if ph in ("list", "all"):
         phase_list()
     if ph in ("detail", "all"):
