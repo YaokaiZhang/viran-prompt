@@ -13,8 +13,10 @@
   position when the lists have the same length, otherwise the notice is skipped.
   Older (pre-eForms) notices carry `buyer-identifier` too when the national ID field was filled in.
 - Raw responses are cached gzipped under $IDS_CACHE/raw/<CC>/.
-- Output: $IDS_CACHE/buyer_ids.parquet with bkey, country, id_raw, id_norm, id_kind, n_notices (one row per
-  (bkey, id_norm); id_raw = most frequent raw spelling), plus buyer_ids_PL.parquet written as soon as Poland is
+- The dataset's own `buyer_id` (national portals: e-Zamowienia NIP, HILMA Y-tunnus, Doffin orgnr, ...) is added
+  for sources whose ids look national (id_kind != OTHER); TED rows in the dataset carry no usable buyer_id.
+- Output: $IDS_CACHE/buyer_ids.parquet with bkey, country, id_raw, id_norm, id_kind, n_notices, src (one row per
+  (bkey, id_norm); id_raw = most frequent raw spelling; src = "ted", "dataset" or "ted+dataset"), plus buyer_ids_PL.parquet written as soon as Poland is
   done, and buyer_cities.parquet (bkey, city, n_notices) used as a matching hint.
 Organisation IDs are kept in the scratchpad only; they are never shown on the site.
 """
@@ -114,6 +116,8 @@ def norm_id(raw, country):
                 kind = "REGON" if regon_ok(s) else "REGON?"
     if len(s) < 4 or not re.search(r"\d", s):
         return None, None
+    if kind is None and country == "RO" and re.fullmatch(r"\d{2,10}", s):
+        kind = "CUI"
     if kind is None:
         kind = KIND_BY_LEN.get((country, len(s)))
         if kind is None and country == "DE" and re.fullmatch(r"\d{2,12}[0-9A-Z]*\d{2}", s) and "-" in raw:
@@ -243,6 +247,33 @@ def run_country(bl, country):
     return ids, cities, sub["bkey"].nunique(), errors
 
 
+def dataset_ids(n):
+    """National ids the dataset's non-TED sources carry in buyer_id -> rows like run_country's."""
+    import duckdb
+    path = os.path.join(DATA_DIR, "notices.parquet").replace("'", "''")
+    d = duckdb.sql(f"""SELECT country, buyer_name buyer, buyer_id id_raw, count(*) n FROM '{path}'
+                       WHERE buyer_id IS NOT NULL AND source <> 'ted' GROUP BY ALL""").df()
+    d["bkey"] = d["country"] + "|" + d["buyer"].map(load.norm_name)
+    nk = [norm_id(r, c) for r, c in zip(d["id_raw"], d["country"])]
+    d["id_norm"], d["id_kind"] = [x[0] for x in nk], [x[1] for x in nk]
+    d = d.dropna(subset=["id_norm", "bkey"])
+    return d[d["id_kind"].ne("OTHER") & d["bkey"].isin(set(n["bkey"]))]
+
+
+def combine(ted, ds):
+    ted = ted.assign(src="ted")
+    ds = (ds.sort_values("n", ascending=False).groupby(["bkey", "id_norm"])
+          .agg(country=("country", "first"), id_raw=("id_raw", "first"), id_kind=("id_kind", "first"),
+               n_notices=("n", "sum")).reset_index().assign(src="dataset"))
+    a = pd.concat([ted, ds], ignore_index=True)
+    out = (a.sort_values("n_notices", ascending=False).groupby(["bkey", "id_norm"])
+           .agg(country=("country", "first"), id_raw=("id_raw", "first"), id_kind=("id_kind", "first"),
+                n_notices=("n_notices", "sum"), src=("src", lambda s: "+".join(sorted(set(s)))))
+           .reset_index())
+    out["src"] = out["src"].replace({"dataset+ted": "ted+dataset"})
+    return out[["bkey", "country", "id_raw", "id_norm", "id_kind", "n_notices", "src"]]
+
+
 def coverage(ids, bl):
     tot = bl.groupby("country")["bkey"].nunique()
     got = ids.groupby("country")["bkey"].nunique().reindex(tot.index).fillna(0).astype(int)
@@ -260,9 +291,12 @@ def main():
     countries = [c for c in a.countries.split(",") if c] or (["PL"] + sorted(set(bl["country"]) - {"PL"}))
     bl = bl[bl["country"].isin(countries)]
     os.makedirs(IDS_CACHE, exist_ok=True)
+    ds = dataset_ids(n)
+    ds = ds[ds["country"].isin(countries)]
     all_ids, all_cities, t0 = [], [], time.time()
     for c in countries:
         ids, cities, nb, err = run_country(bl, c)
+        ids = combine(ids, ds[ds["country"] == c])
         all_ids.append(ids)
         all_cities.append(cities)
         print(f"{c}: {ids['bkey'].nunique()}/{nb} bkeys with an id, {len(ids)} rows, {err} errors, "
@@ -274,6 +308,7 @@ def main():
     ids.to_parquet(os.path.join(IDS_CACHE, "buyer_ids.parquet"), index=False)
     pd.concat(all_cities, ignore_index=True).to_parquet(os.path.join(IDS_CACHE, "buyer_cities.parquet"), index=False)
     cov = coverage(ids, bl)
+    cov["with_ted_id"] = coverage(ids[ids["src"].str.contains("ted")], bl)["with_id"]
     cov.to_csv(os.path.join(IDS_CACHE, "coverage.csv"))
     multi_id = ids.groupby("bkey")["id_norm"].nunique()
     multi_bk = ids.groupby(["country", "id_norm"])["bkey"].nunique()
