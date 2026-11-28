@@ -19,7 +19,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   return (
     <label className="t-label relative flex h-11 shrink-0 items-center gap-2 text-ink-2">
       <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="t-label h-8 appearance-none border-b border-ink bg-transparent pr-5 text-ink">
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="t-label h-8 max-w-[200px] appearance-none truncate border-b border-ink bg-transparent pr-5 text-ink">
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
       <span aria-hidden="true" className="pointer-events-none absolute right-0 text-[10px] text-ink">▾</span>
@@ -76,15 +76,15 @@ export function BidBook() {
   return (
     <>
       <PageHeader
-        kicker="Supplier view · Ranked by expected value"
+        kicker="For suppliers · Tenders before they are published, ranked by € you can expect to win"
         title="Bid book"
         right={
           <div className="flex items-end gap-6 md:gap-10">
             <div>
-              <p className="t-meta text-ink-2"><Term k="EV">EV</Term> pipeline</p>
+              <p className="t-meta text-ink-2"><Term k="EXPECTED €">You can expect to win</Term></p>
               <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
             </div>
-            <div><p className="t-meta text-ink-2">Bid</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="down" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
+            <div><p className="t-meta text-ink-2">Worth bidding</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
             <div><p className="t-meta text-ink-2">Don&apos;t bid</p><p className="t-fig mt-2 text-stop"><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p></div>
           </div>
         }
@@ -106,7 +106,7 @@ export function BidBook() {
           <div className="scroll-x -mx-4 flex items-center gap-6 px-4 md:mx-0 md:px-0">
             <Select label="Country" value={country} onChange={setCountry} options={[["ALL", "All"], ...COUNTRIES.map((c) => [c, c] as [string, string])]} />
             <Select label="Category" value={category} onChange={setCategory} options={[["ALL", "All"], ...CATEGORIES.map((c) => [c, c] as [string, string])]} />
-            <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "EV"], ["lead", "Lead time"], ["p", "P(tender)"]]} />
+            <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "Expected €"], ["lead", "Soonest"], ["p", "Chance"]]} />
           </div>
           <div className="max-lg:hidden"><Legend /></div>
         </div>
@@ -129,8 +129,8 @@ export function BidBook() {
         </section>
         <section aria-labelledby="stop-title" className="xl:col-span-4">
           <div className="flex h-9 items-center justify-between border-b border-stop">
-            <h2 id="stop-title" className="t-label text-stop">⊘ Stop bidding here</h2>
-            <span className="t-meta text-stop">{stops.length}</span>
+            <h2 id="stop-title" className="t-label text-stop">⊘ Stop bidding here · {stops.length}</h2>
+            <span className="t-meta text-stop"><Term k="EXPECTED LOSS" align="right">Expected loss</Term></span>
           </div>
           {stops.length === 0 ? (
             <p className="t-label py-8 text-ink-2">No stop alerts.</p>

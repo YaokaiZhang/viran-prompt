@@ -32,7 +32,7 @@ export function Term({ k, children, align }: { k: keyof typeof GLOSSARY | string
         onFocus={() => setShow(true)}
         onBlur={() => setShow(false)}
         onClick={(e) => { e.stopPropagation(); setShow((s) => !s); }}
-        className="cursor-help underline decoration-dotted decoration-1 underline-offset-[3px] [font:inherit] [letter-spacing:inherit] [text-transform:inherit]"
+        className="cursor-help underline decoration-ink-2 decoration-dotted decoration-[1.5px] underline-offset-[4px] [font:inherit] [letter-spacing:inherit] [text-transform:inherit] hover:decoration-ink"
       >
         {children ?? k}
       </button>
@@ -42,7 +42,7 @@ export function Term({ k, children, align }: { k: keyof typeof GLOSSARY | string
 }
 
 /** "? KEY" popover: every signal and term in one compact list. */
-export function Legend({ terms = ["EV", "P(T)", "P(WIN)", "LEAD", "BURN", "RRF", "EIB", "C-23/20"], align = "right" }: { terms?: string[]; align?: "left" | "right" }) {
+export function Legend({ terms = ["EXPECTED €", "CHANCE", "WIN CHANCE", "PUBLISHED IN", "WHY NOW", "BUYER CODES"], align = "right" }: { terms?: string[]; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -61,7 +61,7 @@ export function Legend({ terms = ["EV", "P(T)", "P(WIN)", "LEAD", "BURN", "RRF",
         <span aria-hidden="true" className="mono">?</span> Key
       </button>
       {open && (
-        <div id={id} role="dialog" aria-label="Key" className={`tip-in absolute top-full z-50 mt-2 w-[min(340px,calc(100vw-32px))] border border-ink bg-paper p-4 ${align === "right" ? "right-0" : "left-0"}`}>
+        <div id={id} role="dialog" aria-label="Key" className={`tip-in absolute top-full z-50 mt-2 max-h-[min(70vh,560px)] w-[min(380px,calc(100vw-32px))] overflow-y-auto overscroll-contain border border-ink bg-paper p-4 ${align === "right" ? "right-0" : "left-0"}`}>
           <p className="t-meta text-ink-2">Signals</p>
           <ul className="mt-2 flex flex-col gap-2">
             {SIGNALS.map((s) => (
@@ -74,7 +74,7 @@ export function Legend({ terms = ["EV", "P(T)", "P(WIN)", "LEAD", "BURN", "RRF",
           <p className="t-meta mt-4 text-ink-2">Terms</p>
           <dl className="mt-2 flex flex-col gap-1.5">
             {terms.map((t) => (
-              <div key={t} className="grid grid-cols-[64px_1fr] gap-2 text-[13px] leading-snug">
+              <div key={t} className="grid grid-cols-[104px_1fr] gap-2 text-[13px] leading-snug">
                 <dt className="mono font-medium">{t}</dt>
                 <dd className="text-ink-2">{GLOSSARY[t]}</dd>
               </div>

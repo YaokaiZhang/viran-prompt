@@ -1,5 +1,5 @@
 import type { SignalKey } from "@/data/sim";
-import { SIGNAL_TIP } from "@/data/sim";
+import { SIGNAL_TIP, SIGNAL_LABEL } from "@/data/sim";
 
 /** Signal glyphs drawn as tiny SVGs (never emoji): CLIFF ⌐, LOANS €, CAP ◔, ELECTION ☐, COPY ⁂. */
 export function SignalIcon({ k, size = 12, className = "" }: { k: SignalKey; size?: number; className?: string }) {
@@ -37,18 +37,18 @@ export function SignalIcon({ k, size = 12, className = "" }: { k: SignalKey; siz
   );
 }
 
-/** Up/stop glyphs drawn as the same 1.5px icons (stat strip, headers). */
-export function FlowIcon({ kind, className = "" }: { kind: "down" | "stop"; className?: string }) {
+/** Bid (check) / stop glyphs drawn as the same 1.5px icons (stat strip, headers). */
+export function FlowIcon({ kind, className = "" }: { kind: "bid" | "stop"; className?: string }) {
   return (
     <svg viewBox="0 0 12 12" aria-hidden="true" className={`inline-block h-[0.55em] w-[0.55em] align-[0.32em] ${className}`}>
-      {kind === "down"
-        ? <path d="M6 1V10.5M2 6.5L6 10.5L10 6.5" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      {kind === "bid"
+        ? <path d="M1.5 6.5L4.8 9.8L10.8 2.5" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         : <g fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"><circle cx="6" cy="6" r="5" /><path d="M2.6 9.4L9.4 2.6" /></g>}
     </svg>
   );
 }
 
-const LABEL: Record<SignalKey, string> = { CLIFF: "Cliff", LOANS: "Loans", CAP: "Cap", ELECTION: "Election", COPY: "Copy" };
+const LABEL = SIGNAL_LABEL;
 
 /** 20px tag: glyph + label, 1px border. Hover shows what the signal means. */
 export function SignalTag({ k, tone = "ink" }: { k: SignalKey; tone?: "ink" | "stop" }) {
@@ -67,7 +67,7 @@ export function SignalTags({ ks, tone }: { ks: SignalKey[]; tone?: "ink" | "stop
   return (
     <span className="inline-flex flex-nowrap items-center gap-1">
       <SignalTag k={ks[0]} tone={tone} />
-      {ks.length > 1 && <span className="t-meta text-ink-2" title={ks.slice(1).join(", ")}>+{ks.length - 1}</span>}
+      {ks.length > 1 && <span className="t-meta text-ink-2" title={ks.slice(1).map((k) => LABEL[k]).join(", ")}>+{ks.length - 1}</span>}
     </span>
   );
 }

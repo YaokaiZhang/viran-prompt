@@ -7,8 +7,8 @@ import { VesselGlyph } from "@/components/shared/Vessel";
 
 const NAV = [
   { href: "/app", match: "/app", label: "Bid book", icon: "vessel" },
-  { href: "/ledger/fr-n-0412", match: "/ledger", label: "Ledger", icon: "sheet" },
-  { href: "/cliff", match: "/cliff", label: "Cliff", icon: "edge" },
+  { href: "/ledger/fr-n-0412", match: "/ledger", label: "Buyer funds", icon: "sheet" },
+  { href: "/cliff", match: "/cliff", label: "EU deadline", icon: "edge" },
   { href: "/proof", match: "/proof", label: "Proof", icon: "seal" },
 ] as const;
 

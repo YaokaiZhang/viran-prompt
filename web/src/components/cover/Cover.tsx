@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useMedia, useReducedMotion, useWebGL } from "@/lib/hooks";
 import { Jar } from "@/components/shared/Vessel";
@@ -111,10 +112,10 @@ export function Cover() {
             </div>
           )}
           <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} onReady={() => setReady(true)} />
-          <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Deadline {FACTS.rrf.targetsDue}</span></div>
-          <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Balance €71.4M</span></div>
-          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Burn €2.1M / wk</span></div>
-          <div ref={labels.tender} className="pin" data-side={phone ? "up" : "right"} data-tone="flow"><i /><b /><span className="t-meta">Tender ~ +6 mo</span></div>
+          <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Must be spent by {FACTS.rrf.paymentsDue}</span></div>
+          <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">€70M left to spend</span></div>
+          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Spending ~€9M a month</span></div>
+          <div ref={labels.tender} className="pin" data-side="up" data-tone="flow"><i /><b /><span className="t-meta">Tenders, months ahead</span></div>
         </div>
       ) : gl === false || reduced ? (
         <div className="absolute inset-x-0 top-[50%] mx-auto w-[44vw] max-w-[220px] md:top-[18%] md:left-[52%] md:mx-0 md:w-[22vw] md:max-w-[340px]">
@@ -123,13 +124,12 @@ export function Cover() {
       ) : null}
 
       {/* corner meta */}
-      <p className="t-meta absolute top-4 left-4 md:top-12 md:left-12">Drawdown // PromptHack 05</p>
+      <p className="t-label absolute top-4 left-4 md:top-12 md:left-12">Drawdown <span className="t-meta ml-2 text-ink-2">Viran PromptHack 05</span></p>
       <p aria-live="polite" className={`t-meta absolute top-12 left-1/2 hidden -translate-x-1/2 transition-colors duration-[240ms] md:block ${empty ? "text-stop" : "text-ink"}`}>
-        Pot 03 · {reduced ? "60%" : phase === "EMPTY" ? "Empty" : phase === "FILLING" ? "Filling ···" : "Draining ···"}
+        {reduced ? "A buyer's fund of public money" : phase === "EMPTY" ? "⊘ Fund empty: no more tenders here" : phase === "FILLING" ? "A buyer receives public money ···" : "The money leaves as tenders ···"}
       </p>
-      <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">EU · {FACTS.viran.countries} countries</p>
-      <p className="t-meta absolute bottom-4 left-4 text-ink-2 md:bottom-12 md:left-12">Simulated · {FACTS.viran.tenders.toLocaleString("en-US")} tenders indexed</p>
-      <p className="t-meta absolute right-12 bottom-12 hidden text-ink-2 md:block" aria-hidden="true">↓ Scroll</p>
+      <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">EU public tenders · {FACTS.viran.countries} countries</p>
+      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Simulated data · {FACTS.viran.tenders.toLocaleString("en-US")} real tenders indexed</p>
 
       {/* headline */}
       <div className="pointer-events-none absolute top-[12svh] left-4 right-4 md:top-[20svh] md:left-12">
@@ -144,26 +144,25 @@ export function Cover() {
         <p className="sr-only">A pot of committed public money fills, drains into tender notices, and goes empty: that is when to stop bidding.</p>
       </div>
 
-      {/* call to action */}
+      {/* call to action: the big button opens the product; the story is one quiet step away */}
       <div className="absolute right-4 bottom-10 left-4 flex flex-col items-end md:right-12 md:bottom-[84px]">
         <p className="cover-fade t-body mb-3 text-right text-ink max-md:max-w-[40ch] max-md:text-[13px] max-md:leading-snug md:mb-4 md:whitespace-nowrap" style={{ ["--d" as string]: "640ms" }}>
-          For suppliers: alerts months before publication, ranked by € you can win.
+          For suppliers: tenders months before they are published, ranked by the € you can expect to win.
         </p>
-        <button
-          type="button"
-          onClick={enter}
+        <Link
+          href="/app"
           onPointerEnter={(e) => e.pointerType === "mouse" && setFast(true)}
           onPointerLeave={() => setFast(false)}
           className="enter-btn cover-fade flex items-center gap-[0.18em] text-right"
           style={{ ["--d" as string]: "760ms" }}
-          aria-label="Enter ledger: start the story"
+          aria-label="Open the bid book"
         >
-          <span className="enter-text t-enter block whitespace-nowrap [font-size:clamp(38px,min(8.5vw,10svh),150px)] max-md:[font-size:min(10.4vw,5svh)]">Enter ledger</span>
+          <span className="enter-text t-enter block whitespace-nowrap [font-size:clamp(38px,min(7.2vw,9svh),132px)] max-md:[font-size:min(9.6vw,5svh)]">Open the bid book</span>
           <span className="enter-arrow" aria-hidden="true">→</span>
+        </Link>
+        <button type="button" onClick={enter} className="cover-fade t-label mt-4 inline-flex h-11 items-center gap-3 border border-ink px-4 hover:bg-ink hover:text-paper md:mt-5" style={{ ["--d" as string]: "860ms" }} data-ink="">
+          See how it works in 8 steps <span aria-hidden="true">↓</span>
         </button>
-        <a href="/app?alert=fr-n-0412" className="cover-fade t-label mt-3 inline-flex min-h-11 items-center gap-2 underline underline-offset-4 hover:text-ink-2 md:mt-4" style={{ ["--d" as string]: "860ms" }}>
-          Open the bid book <span aria-hidden="true">→</span>
-        </a>
       </div>
     </section>
   );

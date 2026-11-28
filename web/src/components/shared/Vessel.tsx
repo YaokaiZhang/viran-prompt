@@ -95,7 +95,6 @@ export function Jar({
       {!empty && level > 0 && <line x1={w * 0.02} x2={w * 0.07} y1={surface} y2={surface} stroke={accent} strokeWidth={1} />}
       <path d={jarPath(w, h)} fill="none" stroke={empty ? STOP : INK} strokeWidth={1.1} strokeLinejoin="round" />
       {[0.075, 0.105, 0.135].map((f) => <line key={f} x1={w * 0.26} x2={w * 0.74} y1={h * f} y2={h * f} stroke={empty ? STOP : INK} strokeWidth={0.7} opacity={0.55} />)}
-      <line x1={w * 0.15} x2={w * 0.15} y1={h * 0.34} y2={h * 0.82} stroke="#fff" strokeWidth={w * 0.025} strokeLinecap="round" opacity={0.9} />
       {empty && (
         <g transform={`translate(${w / 2} ${h * 0.62})`}>
           <circle r={w * 0.11} fill="#fff" stroke={STOP} strokeWidth={1.4} />

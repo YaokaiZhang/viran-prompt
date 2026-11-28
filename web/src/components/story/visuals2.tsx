@@ -103,67 +103,84 @@ export function ElectionClock({ clock }: { clock: Clock }) {
   );
 }
 
-/* ------------------------------------------------------------------ 08 · proof: freeze, wait, one headline metric */
+/* ------------------------------------------------------------------ 08 · proof: lock, replay, score (empty until measured) */
 export function ProofLoop({ clock, hash, frozen }: { clock: Clock; hash: string; frozen: string }) {
   const ph = usePhone();
   const t = useT(clock, 12.4, 10.5);
   const fade = 1 - seg(t, 11.6, 12.3);
   const H = backtest.headline;
   const dd = H.drawdown_pct as number | null, bl = H.baseline_pct as number | null;
-  const pending = dd == null || bl == null;
+  const n = backtest.forecasts_frozen;
   const G = ph
-    ? { sheet: { x: 16, y: 16, w: 120, h: 150 }, seal: { x: 286, y: 92, r: 64 }, hashY: 192, wait: { y: 232, x0: 16, x1: 384 }, slot: { x: 16, y: 280, w: 368, h: 250 } }
-    : { sheet: { x: 40, y: 24, w: 170, h: 214 }, seal: { x: 380, y: 130, r: 100 }, hashY: 268, wait: { y: 318, x0: 40, x1: 760 }, slot: { x: 40, y: 370, w: 720, h: 250 } };
+    ? { sheet: { x: 16, y: 24, w: 120, h: 150 }, seal: { x: 290, y: 100, r: 70 }, hashY: 204, wait: { y: 250, x0: 16, x1: 384 }, slot: { x: 16, y: 290, w: 368, h: 250 } }
+    : { sheet: { x: 40, y: 40, w: 170, h: 214 }, seal: { x: 400, y: 150, r: 92 }, hashY: 292, wait: { y: 346, x0: 40, x1: 760 }, slot: { x: 40, y: 392, w: 720, h: 236 } };
   const S = G.sheet, W = G.wait, L = G.slot;
   const write = seg(t, 0.2, 1.6);
-  const chars = Math.floor(32 * seg(t, 0.9, 2.2));
-  const stamp = easeOut(seg(t, 2.2, 2.6));
-  const wait = seg(t, 2.9, 5.6);
-  const slot = easeOut(seg(t, 5.6, 6.4));
-  const dash = 2 * (L.w + L.h);
-  const big = ph ? 92 : 150;
+  const chars = Math.floor(24 * seg(t, 0.9, 2.2));
+  const stamp = easeOut(seg(t, 2.2, 2.7));
+  const waitIn = sm(seg(t, 2.9, 3.3));
+  const slot = easeOut(seg(t, 3.4, 4.0));
+  const bars = [
+    { label: "DRAWDOWN", v: dd, strong: true },
+    { label: "NAIVE GUESS · SAME AS LAST YEAR", v: bl, strong: false },
+  ];
+  const trackX = L.x + 20, trackW = L.w - 40 - (ph ? 70 : 110);
   return (
-    <Stage label={`Forecasts are frozen and hashed, then scored when outcomes arrive. Headline metric: share of tenders flagged at least ${H.min_lead_months} months early, versus same-as-last-time. ${pending ? "Pending backtest." : ""}`}>
+    <Stage label={`${n} forecasts are locked with a digital fingerprint, then replayed on past tenders. Measure: share of tenders flagged at least ${H.min_lead_months} months early, against a naive guess. ${dd == null ? "Results are not in yet." : ""}`}>
       <g opacity={fade}>
-        {/* 1 · freeze */}
+        {/* 1 · the forecast file */}
         <rect x={S.x} y={S.y} width={S.w} height={S.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
         <rect x={S.x} y={S.y} width={S.w} height={S.h * 0.14} fill={C.ink} />
         <rect x={S.x + 10} y={S.y + S.h * 0.04} width={S.h * 0.06} height={S.h * 0.06} fill={C.flowB} />
-        <T x={S.x + 14 + S.h * 0.06} y={S.y + S.h * 0.095} size={ph ? 10 : 12} weight={500} fill="#fff">FORECAST</T>
+        <T x={S.x + 14 + S.h * 0.06} y={S.y + S.h * 0.095} size={ph ? 10 : 12} weight={500} fill="#fff">{`${n} FORECASTS`}</T>
         {Array.from({ length: 8 }, (_, i) => {
           const k = seg(write, i / 8, (i + 1) / 8);
           const wv = [0.86, 0.6, 0.78, 0.5, 0.82, 0.66, 0.44, 0.74][i];
           const y = S.y + S.h * 0.24 + i * (S.h * 0.68) / 8;
           return <line key={i} x1={S.x + 12} x2={r2(S.x + 12 + (S.w - 24) * wv * k)} y1={r2(y)} y2={r2(y)} stroke={i % 3 === 0 ? C.ink : C.ghost} strokeWidth={1.2} />;
         })}
-        <T x={S.x} y={G.hashY} size={ph ? 10 : 12} track={false} fill={C.ink2}>{"SHA-256 " + hash.slice(0, ph ? Math.min(chars, 16) : chars) + (chars < 32 ? "▍" : "…")}</T>
+        <T x={S.x} y={G.hashY} size={ph ? 10 : 12} fill={C.ink2}>{"DIGITAL FINGERPRINT "}<tspan fill={C.ink}>{hash.slice(0, ph ? Math.min(chars, 10) : chars) + (chars < 24 ? "▍" : "…")}</tspan></T>
+        {/* 2 · the lock */}
         {stamp > 0 && (
-          <g transform={`translate(${G.seal.x} ${G.seal.y}) rotate(-8) scale(${r2(lerp(1.5, 1, stamp))})`} opacity={stamp}>
+          <g transform={`translate(${G.seal.x} ${G.seal.y}) rotate(-6) scale(${r2(lerp(1.12, 1, stamp))})`} opacity={stamp}>
             <circle r={G.seal.r} fill="#fff" stroke={C.ink} strokeWidth={1.6} />
             <circle r={G.seal.r - 9} fill="none" stroke={C.ink} strokeWidth={0.8} strokeDasharray="2 4" />
-            <path d={`M-9 ${ph ? -22 : -32} h18 v13 h-18 z M-5 ${ph ? -22 : -32} v-5 a5 5 0 0 1 10 0 v5`} fill="none" stroke={C.ink} strokeWidth={1.4} />
-            <T x={0} y={ph ? 8 : 12} textAnchor="middle" weight={500} mono={false} size={ph ? 15 : 22} track={false}>FROZEN</T>
+            <path d={`M-10 ${ph ? -26 : -36} h20 v15 h-20 z M-6 ${ph ? -26 : -36} v-6 a6 6 0 0 1 12 0 v6`} fill="none" stroke={C.ink} strokeWidth={1.4} />
+            <T x={0} y={ph ? 8 : 12} textAnchor="middle" weight={500} mono={false} size={ph ? 16 : 24} track={false}>LOCKED</T>
             <T x={0} y={ph ? 28 : 36} textAnchor="middle" size={ph ? 9 : 11}>{frozen}</T>
           </g>
         )}
-        {/* 2 · wait for outcomes */}
-        <g opacity={sm(seg(t, 2.7, 3.0))}>
-          <T x={W.x0} y={W.y - 12} size={11} fill={C.ink2}>{wait < 1 ? "WAITING FOR TENDERS TO PUBLISH ···" : "OUTCOMES IN · SCORE"}</T>
-          <line x1={W.x0} x2={W.x1} y1={W.y} y2={W.y} stroke={C.line} strokeWidth={4} />
-          <line x1={W.x0} x2={r2(W.x0 + (W.x1 - W.x0) * wait)} y1={W.y} y2={W.y} stroke={C.ink} strokeWidth={4} />
+        {/* 3 · next step: replay on past tenders (no fake progress) */}
+        <g opacity={waitIn}>
+          <T x={W.x0} y={W.y - 14} size={11} fill={C.ink2}>{ph ? "NEXT · REPLAY ON PAST TENDERS" : "NEXT · REPLAY ON VIRAN'S 12,850 PAST TENDERS, OUTCOMES HIDDEN"}</T>
+          <line x1={W.x0} x2={W.x1} y1={W.y} y2={W.y} stroke={C.ghost} strokeWidth={4} strokeDasharray="2 3" />
         </g>
-        {/* 3 · the one number that matters (empty until the backtest fills it) */}
+        {/* 4 · what will be scored: deliberate empty slots until the backtest fills them */}
         <g opacity={slot}>
-          <rect x={L.x} y={L.y} width={L.w} height={L.h} fill={pending ? "#fff" : C.flowW} stroke={C.ink} strokeWidth={1.2} strokeDasharray={pending ? "6 5" : undefined} strokeDashoffset={r2(dash * (1 - slot))} />
-          <text x={L.x + 20} y={L.y + 22 + big * 0.82} fontFamily="var(--font-display)" fontWeight={500} fontSize={big} letterSpacing={-big * 0.04} fill={pending ? C.ghost : C.ink}>{pending ? "__%" : `${dd}%`}</text>
-          <T x={L.x + 20 + big * (ph ? 1.65 : 1.7)} y={L.y + 22 + big * 0.42} size={ph ? 11 : 14} weight={500}>OF TENDERS FLAGGED</T>
-          <T x={L.x + 20 + big * (ph ? 1.65 : 1.7)} y={L.y + 22 + big * 0.42 + (ph ? 20 : 24)} size={ph ? 11 : 14} weight={500}>{`≥ ${H.min_lead_months} MONTHS EARLY`}</T>
-          <T x={L.x + 20} y={L.y + L.h - (ph ? 54 : 30)} size={ph ? 11 : 13} fill={C.ink2}>{`VS ${pending ? "__" : bl}% FOR “SAME AS LAST TIME”`}</T>
-          {pending && (
-            <g transform={`translate(${L.x + L.w - 16} ${L.y + L.h - (ph ? 22 : 30)})`}>
-              <T x={0} y={0} textAnchor="end" size={11} weight={500} fill={C.ink}>PENDING BACKTEST</T>
-            </g>
-          )}
+          <rect x={L.x} y={L.y} width={L.w} height={L.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
+          <T x={L.x + 20} y={L.y + 34} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{`Share of tenders flagged ≥ ${H.min_lead_months} months before publication`}</T>
+          <T x={L.x + 20} y={L.y + 58} size={11} fill={C.ink2}>{dd == null ? "RESULT NOT IN YET · NO NUMBER UNTIL IT IS MEASURED" : "RESULT"}</T>
+          <T x={L.x + 20} y={L.y + L.h - 20} size={10.5} fill={C.ink2} opacity={1}>{ph ? "HOW: SAME METHOD, OUTCOMES HIDDEN" : "HOW: SAME METHOD ON PAST TENDERS, OUTCOMES HIDDEN · WHEN: RIGHT AFTER THE REPLAY"}</T>
+          {bars.map((b, j) => {
+            const y = L.y + (ph ? 96 : 92) + j * (ph ? 66 : 60);
+            const k = 0.3 + 0.7 * easeOut(seg(t, 3.4 + j * 0.1, 4.2 + j * 0.1));
+            return (
+              <g key={b.label}>
+                <T x={trackX} y={y} size={11} fill={b.strong ? C.ink : C.ink2} weight={b.strong ? 500 : 400}>{b.label}</T>
+                {b.v == null ? (
+                  <>
+                    <rect x={trackX} y={y + 10} width={r2(trackW * k)} height={20} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" strokeWidth={1} />
+                    <T x={L.x + L.w - 20} y={y + 25} textAnchor="end" size={11} fill={C.mute} opacity={k}>AWAITING</T>
+                  </>
+                ) : (
+                  <>
+                    <rect x={trackX} y={y + 10} width={r2(trackW * (b.v / 100) * k)} height={20} fill={b.strong ? C.ink : C.ghost} />
+                    <T x={L.x + L.w - 20} y={y + 26} textAnchor="end" size={16} weight={500} track={false}>{`${b.v}%`}</T>
+                  </>
+                )}
+              </g>
+            );
+          })}
         </g>
       </g>
     </Stage>

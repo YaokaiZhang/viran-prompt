@@ -10,6 +10,9 @@ export function HatchDefs() {
         <pattern id="hatch-ghost" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="6" stroke="#C9C9C9" strokeWidth="1.5" />
         </pattern>
+        <pattern id="hatch-wait" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="7" stroke="#E4E4E4" strokeWidth="1" />
+        </pattern>
       </defs>
     </svg>
   );

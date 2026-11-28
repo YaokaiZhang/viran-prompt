@@ -4,7 +4,7 @@ import { Sheet } from "@/components/shared/Sheet";
 import { Jar } from "@/components/shared/Vessel";
 import { seg, sm, lerp, easeInOut, easeOut, easeDrain } from "@/lib/motion";
 import { rungs, isFilled, profile, LIP } from "@/lib/vessel";
-import { BOOK_ROWS, BOOK_SHUFFLE, CASCADE, CLIFF_AGG, CLIFF_STOPS, type SignalKey } from "@/data/sim";
+import { BOOK_ROWS, BOOK_SHUFFLE, CASCADE, CLIFF_AGG, CLIFF_STOPS, SIGNAL_LABEL } from "@/data/sim";
 import { FACTS } from "@/data/facts";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -408,89 +408,97 @@ export function CopyCascade({ p }: { p: number }) {
 }
 
 /* ------------------------------------------------------------------ 07 · bid book */
-const TERMS = ["P(TENDER)", "×", "P(WIN)", "×", "VALUE", "×", "MARGIN", "−", "BID COST"];
-const SIG_LABEL: Record<SignalKey, string> = { CLIFF: "CLIFF", LOANS: "LOANS", CAP: "CAP", ELECTION: "ELECTION", COPY: "COPY" };
+const TERMS = ["CHANCE OF TENDER", "×", "WIN CHANCE", "×", "VALUE", "×", "MARGIN", "−", "BID COST"];
 const PHONE_ROWS = [0, 1, 2, 4, 6]; // 3 positives + 2 negatives
-/** Bubble sort as a list of adjacent swaps (slot j <-> j+1). */
-function swapPlan(order: number[], ev: (i: number) => number) {
-  const o = [...order];
-  const swaps: number[] = [];
-  for (let a = 0; a < o.length; a++) for (let j = 0; j < o.length - 1 - a; j++) if (ev(o[j]) < ev(o[j + 1])) { [o[j], o[j + 1]] = [o[j + 1], o[j]]; swaps.push(j); }
-  return swaps;
-}
+/**
+ * The bid-book chapter. The list never animates rows through each other: the unsorted list fades out,
+ * then the ranked list lands row by row, so every frame is a clean, readable list.
+ */
 export function BookSort({ p }: { p: number }) {
   const ph = usePhone();
   const rows = ph ? PHONE_ROWS.map((i) => BOOK_ROWS[i]) : BOOK_ROWS;
   const init = ph ? [1, 2, 4, 0, 3] : BOOK_SHUFFLE;
-  const ev = (i: number) => rows[i].ev;
-  const swaps = swapPlan(init, ev);
-  const S = Math.max(1, swaps.length);
-  const t = seg(p, 0.25, 0.7) * S;
-  const done = Math.min(S, Math.floor(t));
-  const frac = t - done;
-  const order = [...init];
-  for (let s = 0; s < done && s < swaps.length; s++) { const j = swaps[s]; [order[j], order[j + 1]] = [order[j + 1], order[j]]; }
-  const curJ = done < swaps.length ? swaps[done] : -1;
-  const flip = seg(p, 0.7, 0.8);
+  const sorted = rows.map((_, i) => i).sort((a, b) => rows[b].ev - rows[a].ev);
   const nPos = rows.filter((r) => r.ev > 0).length;
-  const gapPx = (ph ? 30 : 36) * sm(seg(p, 0.7, 0.85));
-  const rowH = ph ? 82 : 60, y0 = ph ? 26 : 130;
-  const slotY = (s: number) => y0 + s * rowH + (s >= nPos ? gapPx : 0);
   const max = Math.max(...rows.map((r) => Math.abs(r.ev)));
-  const barX = ph ? 140 : 430, barW = ph ? 150 : 250;
-  // formula chips (desktop only)
-  const cw = 9;
-  const widths = TERMS.map((tt) => (tt.length === 1 ? 24 : tt.length * cw + 22));
+  const rowH = ph ? 76 : 58, y0 = ph ? 70 : 150;
+  const gap = ph ? 30 : 34;
+  const X = ph
+    ? { rank: 12, code: 44, tag: 44, bar: 200, barW: 120, val: 392, line0: 8, line1: 392 }
+    : { rank: 44, code: 84, tag: 300, bar: 430, barW: 230, val: 760, line0: 40, line1: 760 };
+  const grow = easeOut(seg(p, 0.18, 0.36));
+  const out = seg(p, 0.44, 0.5); // unsorted list fades out
+  const lineIn = sm(seg(p, 0.84, 0.94));
+  const slotY = (s: number, ranked: boolean) => y0 + s * rowH + (ranked && s >= nPos ? gap : 0);
+  // formula chips (desktop)
+  const cw = 8.2;
+  const widths = TERMS.map((tt) => (tt.length === 1 ? 22 : tt.length * cw + 20));
   const total = widths.reduce((a, b) => a + b, 0) + (TERMS.length - 1) * 4;
   let cx = 400 - total / 2;
+  const ranked = p >= 0.5;
+  const head = ranked ? "RANKED BY € YOU CAN EXPECT TO WIN" : "NEW ALERTS, UNSORTED";
+  const headOp = ranked ? sm(seg(p, 0.5, 0.56)) : 1 - out;
+
+  const row = ({ i, s, op, dy, stopped }: { i: number; s: number; op: number; dy: number; stopped: boolean }) => {
+    const r = rows[i];
+    const neg = r.ev < 0;
+    const w = (Math.abs(r.ev) / max) * X.barW * grow;
+    const label = SIGNAL_LABEL[r.signal].toUpperCase();
+    const tagW = label.length * (ph ? 9.2 : 7.9) + 14;
+    return (
+      <g transform={`translate(0 ${r2(slotY(s, ranked) + dy)})`} opacity={r2(op)}>
+        {stopped && <rect x={X.line0 - 4} y={-8} width={X.line1 - X.line0 + 8} height={ph ? 64 : 46} fill={C.stopW} />}
+        <T x={X.rank} y={ph ? 14 : 12} fill={stopped ? C.stop : C.mute}>{stopped ? "⊘" : ranked ? String(s + 1).padStart(2, "0") : "··"}</T>
+        <T x={X.code} y={ph ? 14 : 12} track={false} size={13} weight={500}>{r.code}</T>
+        <T x={X.code} y={ph ? 32 : 30} track={false} size={12} fill={C.ink2} mono={false}>{r.category}</T>
+        {!ph && (
+          <g>
+            <rect x={X.tag} y={-3} width={tagW} height={22} fill="none" stroke={stopped ? C.stop : C.line} strokeWidth={1} />
+            <T x={X.tag + 7} y={12} fill={stopped ? C.stop : C.ink2} size={10.5}>{label}</T>
+          </g>
+        )}
+        <rect x={X.bar} y={ph ? 40 : 0} width={r2(w)} height={16} fill={neg ? "url(#hatch-stop)" : C.flowB} stroke={neg ? C.stop : "none"} strokeWidth={1} />
+        <T x={X.val} y={ph ? 14 : 13} textAnchor="end" fill={neg ? C.stop : C.flow} weight={500} track={false} size={14}>
+          {neg ? `−€${Math.abs(r.ev)}K` : `€${r.ev}K`}
+        </T>
+        {neg && <T x={X.val} y={ph ? 32 : 30} textAnchor="end" fill={C.stop} size={10}>EXPECTED LOSS</T>}
+      </g>
+    );
+  };
+
   return (
-    <Stage label="Alerts are ranked by expected value; the two with negative value drop below a don't-bid line.">
+    <Stage label="New alerts arrive unsorted; they are ranked by the euros a supplier can expect to win, and the two with an expected loss drop below a don't-bid line.">
       {!ph && TERMS.map((tt, j) => {
         const x = cx;
         cx += widths[j] + 4;
-        const at = (j / TERMS.length) * 0.25;
-        const lighting = p >= at && p < 0.3;
+        const at = (j / TERMS.length) * 0.16;
+        const lighting = p >= at && p < 0.22;
         const lit = p >= at;
         if (tt.length === 1) return <T key={j} x={x + widths[j] / 2} y={56} textAnchor="middle" fill={lit ? C.ink : C.ghost} size={14}>{tt}</T>;
         return (
           <g key={j}>
             <rect x={x} y={36} width={widths[j]} height={28} fill={lighting ? C.ink : "#fff"} stroke={lit ? C.ink : C.ghost} strokeWidth={1} />
-            <T x={x + widths[j] / 2} y={55} textAnchor="middle" fill={lighting ? "#fff" : lit ? C.ink : C.mute}>{tt}</T>
+            <T x={x + widths[j] / 2} y={55} textAnchor="middle" size={11} fill={lighting ? "#fff" : lit ? C.ink : C.mute}>{tt}</T>
           </g>
         );
       })}
-      <g opacity={flip}>
-        <line x1={ph ? 8 : 40} x2={ph ? 392 : 760} y1={slotY(nPos) - (ph ? 18 : 16)} y2={slotY(nPos) - (ph ? 18 : 16)} stroke={C.stop} strokeWidth={1} strokeDasharray="5 4" />
-        <T x={ph ? 392 : 760} y={slotY(nPos) - (ph ? 26 : 24)} textAnchor="end" fill={C.stop} weight={500}>{"⊘ DON'T BID"}</T>
+      {!ph && <T x={400} y={86} textAnchor="middle" size={11} fill={C.ink2}>{"= € YOU CAN EXPECT TO WIN"}</T>}
+      <g opacity={r2(headOp)}>
+        <T x={X.line0} y={y0 - 30} size={11} fill={C.ink2}>{head}</T>
       </g>
-      {rows.map((r, i) => {
-        const s = order.indexOf(i);
-        let y = slotY(s), dx = 0, op = 1;
-        if (curJ >= 0 && (s === curJ || s === curJ + 1)) {
-          const e = easeInOut(frac);
-          const bump = Math.sin(Math.PI * e);
-          if (s === curJ) { y = lerp(slotY(curJ), slotY(curJ + 1), e); dx = 8 * bump; op = 1 - 0.65 * bump; } // moving down
-          else { y = lerp(slotY(curJ + 1), slotY(curJ), e); dx = -8 * bump; } // moving up
-        }
-        const neg = r.ev < 0;
-        const stopped = neg && flip > 0.5;
-        const w = (Math.abs(r.ev) / max) * barW * sm(seg(p, 0.25, 0.7));
-        const tagW = SIG_LABEL[r.signal].length * (ph ? 10 : 8.6) + 14;
-        return (
-          <g key={r.code} transform={`translate(${r2(dx)} ${r2(y)})`} opacity={r2(op)}>
-            {stopped && <rect x={ph ? 4 : 36} y={-6} width={ph ? 392 : 728} height={ph ? 70 : 38} fill={C.stopW} />}
-            <T x={ph ? 12 : 44} y={ph ? 18 : 19} fill={stopped ? C.stop : C.mute}>{stopped ? "⊘" : String(s + 1).padStart(2, "0")}</T>
-            <T x={ph ? 48 : 84} y={ph ? 18 : 19} track={false} size={13} weight={500}>{r.code}</T>
-            <rect x={ph ? 48 : 210} y={ph ? 32 : 3} width={tagW} height={ph ? 24 : 22} fill="none" stroke={stopped ? C.stop : C.line} strokeWidth={1} />
-            <T x={(ph ? 48 : 210) + 7} y={ph ? 50 : 19} fill={stopped ? C.stop : C.ink2} size={11}>{SIG_LABEL[r.signal]}</T>
-            <rect x={barX} y={ph ? 38 : 6} width={r2(w)} height={ph ? 14 : 16} fill={stopped ? "url(#hatch-stop)" : neg ? C.ghost : C.flowB} stroke={stopped ? C.stop : "none"} strokeWidth={1} />
-            <T x={ph ? 392 : 760} y={ph ? 18 : 19} textAnchor="end" fill={neg ? (stopped ? C.stop : C.ink2) : C.ink} weight={500} track={false} size={13}>
-              {neg ? `−€${Math.abs(r.ev)}K` : `€${r.ev}K ↓`}
-            </T>
-          </g>
-        );
+      <line x1={X.line0} x2={X.line1} y1={y0 - 20} y2={y0 - 20} stroke={C.ink} strokeWidth={1} />
+      {/* phase 1: unsorted */}
+      {!ranked && init.map((i, s) => <g key={`u${i}`}>{row({ i, s, op: 1 - out, dy: -6 * out, stopped: false })}</g>)}
+      {/* phase 2: ranked, landing row by row */}
+      {ranked && sorted.map((i, s) => {
+        const a = s * 0.04 + 0.5;
+        const k = easeOut(seg(p, a, a + 0.08));
+        return <g key={`r${i}`}>{row({ i, s, op: k, dy: -12 * (1 - k), stopped: rows[i].ev < 0 && lineIn > 0.5 })}</g>;
       })}
-      {ph && <T x={200} y={548} textAnchor="middle" fill={C.ink2} size={11}>EV = P × P × VALUE × MARGIN − COST</T>}
+      <g opacity={lineIn}>
+        <line x1={X.line0} x2={X.line1} y1={slotY(nPos, true) - gap / 2 - 8} y2={slotY(nPos, true) - gap / 2 - 8} stroke={C.stop} strokeWidth={1} strokeDasharray="5 4" />
+        <Halo x={X.line1} y={slotY(nPos, true) - gap / 2 - 13} textAnchor="end" fill={C.stop} weight={500}>{"⊘ DON'T BID"}</Halo>
+      </g>
     </Stage>
   );
 }

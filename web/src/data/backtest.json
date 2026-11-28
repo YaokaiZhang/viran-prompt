@@ -1,8 +1,8 @@
 {
   "status": "pending",
-  "note": "Filled by the backtest job. Every null renders as an empty slot; numbers drop in without UI changes.",
+  "note": "Filled by the backtest job. Every null renders as an intentional empty slot; numbers drop in without UI changes.",
   "frozen_at": "2026-11-20",
-  "forecasts_frozen": 10,
+  "forecasts_frozen": 29,
   "window_closes": null,
   "headline": {
     "_definition": "Share of tenders published in the window that Drawdown had flagged at least min_lead_months before publication, vs the 'same as last time' baseline.",

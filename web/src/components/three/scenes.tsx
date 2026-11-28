@@ -108,7 +108,7 @@ export function SceneCliff({ active, t0, phone, pins }: SceneProps) {
     let i = 0;
     for (const c of cells) for (let k = 0; k < c.n; k++) {
       const surge = c.m >= 6 && c.m <= CLIFF.dec;
-      col.set(k === c.n - 1 && surge ? PAL.flowB : surge && k % 5 === 2 ? PAL.flowB : (k + c.r) % 7 === 3 ? PAL.coal : PAL.silver);
+      col.set(k === c.n - 1 && surge ? PAL.flowB : surge && k % 4 === 2 ? PAL.flowB : PAL.silver);
       m.setColorAt(i++, col);
     }
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -203,7 +203,6 @@ export function SceneLoan({ active, t0, phone, pins }: SceneProps) {
       <Bar from={[BAND[1], 0, 0.3]} to={[BAND[1], 0.004, 1.7]} w={0.02} color={PAL.flow} />
       <Anchor el={pins[0]} at={(v) => v.set(0, JAR.top + 0.25, 0)} show={() => info.current.t < 4.6 || info.current.t > 12.2} />
       <Anchor el={pins[1]} at={(v) => v.set((BAND[0] + BAND[1]) / 2, 0.004, 1.7)} show={() => info.current.t > 3.6 && info.current.t < 11.4} />
-      <Anchor el={pins[2]} at={(v) => v.set(-0.9, 0.05, 0.9)} />
     </>
   );
 }

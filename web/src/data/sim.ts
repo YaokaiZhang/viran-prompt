@@ -13,25 +13,32 @@ export const SIMULATED = true;
 
 export type SignalKey = "CLIFF" | "LOANS" | "CAP" | "ELECTION" | "COPY";
 export const SIGNALS: { key: SignalKey; label: string; name: string; tip: string }[] = [
-  { key: "CLIFF", label: "Cliff", name: "EU-money cliff", tip: "EU recovery money (RRF) must be paid out by 31 Dec 2026: late spenders rush, then stop." },
-  { key: "LOANS", label: "Loans", name: "Follow the loans", tip: "A signed EIB loan to a public buyer means tenders 6-24 months later." },
-  { key: "CAP", label: "Cap", name: "Contract cap runs out", tip: "Framework contracts state a spending cap (ruling C-23/20); when it is spent, the contract must be re-tendered." },
-  { key: "ELECTION", label: "Election", name: "Election clock", tip: "New councils (French elections, Mar 2026) buy in order: studies, then the investment plan, then works." },
-  { key: "COPY", label: "Copy", name: "Buyers copy buyers", tip: "A neighbouring buyer bought this and it worked; peers follow within 6-18 months." },
+  { key: "CLIFF", label: "EU deadline", name: "EU money deadline", tip: "EU recovery fund money must be paid out by 31 Dec 2026: late spenders rush to tender, then stop." },
+  { key: "LOANS", label: "Bank loan", name: "Follow the loans", tip: "A signed European Investment Bank loan to a public buyer means tenders 6-24 months later." },
+  { key: "CAP", label: "Spend limit", name: "Contract limit runs out", tip: "Every multi-year contract states a spending limit (EU court ruling, 2021). Once it is used up, the buyer must re-tender." },
+  { key: "ELECTION", label: "New council", name: "Election clock", tip: "New councils (French elections, Mar 2026) buy in order: studies first, then their investment plan." },
+  { key: "COPY", label: "Neighbours", name: "Buyers copy buyers", tip: "A neighbouring buyer bought this and it worked; peers follow within 6-18 months." },
 ];
+export const SIGNAL_LABEL: Record<SignalKey, string> = Object.fromEntries(SIGNALS.map((s) => [s.key, s.label])) as Record<SignalKey, string>;
 export const SIGNAL_TIP: Record<SignalKey, string> = Object.fromEntries(SIGNALS.map((s) => [s.key, s.tip])) as Record<SignalKey, string>;
 
-/** One-line definitions for the in-product legend and tooltips. */
+/** One-line definitions for the in-product key and tooltips (plain words only). */
 export const GLOSSARY: Record<string, string> = {
-  EV: "Expected value: P(tender) × P(win) × contract value × margin − bid cost.",
-  "P(T)": "Probability the tender is published in the predicted window.",
-  "P(WIN)": "Your chance of winning it, from your past win rate in this category.",
-  BURN: "How fast the pot is being spent, per month.",
-  RRF: "EU Recovery and Resilience Facility: recovery money with legal deadlines (31 Aug / 31 Dec 2026).",
-  EIB: "European Investment Bank: publishes public projects before it lends.",
-  "C-23/20": "EU Court of Justice ruling (17 Jun 2021): framework contracts must state a maximum value.",
-  LEAD: "Months until the tender is expected to be published.",
+  "EXPECTED €": "The € you can expect to win: chance of tender × your win chance × contract value × your margin − cost of bidding.",
+  "EXPECTED LOSS": "Bidding here costs more than you can expect to win: the money behind the tender is gone.",
+  CHANCE: "Chance the tender is published in the predicted window.",
+  "WIN CHANCE": "Your chance of winning it, from your past win rate in this category.",
+  "PUBLISHED IN": "Months until the tender is expected to be published.",
+  "WHY NOW": "The money fact that triggered the alert.",
+  "SPEND RATE": "How fast the fund is being spent, per month.",
+  "EU RECOVERY FUND": "The EU's post-COVID recovery money (RRF). Every euro must be paid out by 31 Dec 2026.",
+  "EIB LOAN": "A loan from the European Investment Bank, the EU's bank. It publishes public projects before it lends.",
+  "SPEND LIMIT": "Since an EU court ruling (C-23/20, 2021), every multi-year contract must state a maximum spend.",
+  "BUYER CODES": "Simulated buyers are coded: country, region letter, number (e.g. FR-N-0412).",
 };
+const MON_LONG = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+/** "MAY 2028": always a 4-digit year, so a month never reads like a day. */
+export const monthYear = (mm: number, y: number) => `${MON_LONG[mm]} ${y}`;
 
 /** Simulated "now" for every timeline: the month the app is looked at. */
 export const NOW = { year: 2026, month: 10 }; // 0-based month: Nov 2026
@@ -40,7 +47,7 @@ export function monthLabel(offset: number, withYear = false) {
   const m = NOW.month + Math.round(offset);
   const y = NOW.year + Math.floor(m / 12);
   const mm = ((m % 12) + 12) % 12;
-  return withYear ? `${MON[mm]} ${String(y).slice(2)}` : MON[mm];
+  return withYear ? `${MON[mm]} ${y}` : MON[mm];
 }
 
 /* deterministic PRNG so server and client agree */
@@ -53,6 +60,8 @@ function hashStr(str: string) { let h = 2166136261; for (const c of str) h = Mat
 
 /* ---------------- Ledger types ---------------- */
 export type PotType = "EIB LOAN" | "EU RRF" | "FRAMEWORK CAP" | "OWN BUDGET" | "INVESTMENT PLAN";
+/** What each fund type is called on screen. */
+export const POT_LABEL: Record<PotType, string> = { "EIB LOAN": "EU bank loan", "EU RRF": "EU recovery fund", "FRAMEWORK CAP": "Contract limit", "OWN BUDGET": "Own budget", "INVESTMENT PLAN": "Investment plan" };
 export type Prediction = { month: number; p: number; title: string; value: number; signal: SignalKey };
 export type Pot = {
   id: string;
@@ -108,13 +117,14 @@ const ROWS: Row[] = [
 
 export type Stop = { id: string; buyer: string; slug: string; country: string; category: string; signals: SignalKey[]; reason: string; emptyAt: number; ev: number };
 export const STOPS: Stop[] = [
-  { id: "s01", buyer: "Agency PT-0091", slug: "pt-0091", country: "PT", category: "Civil works", signals: ["CLIFF"], reason: "POT EMPTY 31 DEC", emptyAt: 1, ev: -14_000 },
-  { id: "s02", buyer: "Region ES-M-0302", slug: "es-m-0302", country: "ES", category: "Digital schools", signals: ["CLIFF"], reason: "POT EMPTY 31 DEC", emptyAt: 1, ev: -11_000 },
-  { id: "s03", buyer: "Agency BE-C-0127", slug: "be-c-0127", country: "BE", category: "Printing services", signals: ["CAP"], reason: "CAP 100% USED", emptyAt: 0, ev: -6_000 },
-  { id: "s04", buyer: "Province IT-P-0716", slug: "it-p-0716", country: "IT", category: "Rail station works", signals: ["CLIFF"], reason: "POT EMPTY 31 DEC", emptyAt: 1, ev: -22_000 },
-  { id: "s05", buyer: "Utility DE-H-0281", slug: "de-h-0281", country: "DE", category: "Metering", signals: ["LOANS"], reason: "LOAN FULLY DRAWN", emptyAt: 4, ev: -9_000 },
-  { id: "s06", buyer: "Town FR-N-0099", slug: "fr-n-0099", country: "FR", category: "Event services", signals: ["ELECTION"], reason: "BUDGET FROZEN", emptyAt: 2, ev: -4_000 },
-];
+  { id: "s01", buyer: "Agency PT-L-0091", slug: "pt-l-0091", country: "PT", category: "Civil works", signals: ["CLIFF"], reason: "EU money all spent", emptyAt: 1, ev: -14_000 },
+  { id: "s02", buyer: "Region ES-M-0302", slug: "es-m-0302", country: "ES", category: "Digital schools", signals: ["CLIFF"], reason: "EU money all spent", emptyAt: 1, ev: -11_000 },
+  { id: "s03", buyer: "Agency BE-L-0305", slug: "be-l-0305", country: "BE", category: "Printing services", signals: ["CAP"], reason: "Spend limit 100% used", emptyAt: 0, ev: -6_000 },
+  { id: "s04", buyer: "Province IT-P-0716", slug: "it-p-0716", country: "IT", category: "Rail station works", signals: ["CLIFF"], reason: "EU money all spent", emptyAt: 1, ev: -22_000 },
+  { id: "s05", buyer: "Utility DE-H-0281", slug: "de-h-0281", country: "DE", category: "Metering", signals: ["LOANS"], reason: "Loan fully spent", emptyAt: 0, ev: -9_000 },
+  { id: "s06", buyer: "Town FR-N-0099", slug: "fr-n-0099", country: "FR", category: "Event services", signals: ["ELECTION"], reason: "Budget frozen", emptyAt: 0, ev: -4_000 },
+].sort((a, b) => a.ev - b.ev) as Stop[];
+
 
 /* ---------------- Ledgers (hand-made + generated) ---------------- */
 const HAND: Ledger[] = [
@@ -132,8 +142,8 @@ const HAND: Ledger[] = [
         ],
       },
       {
-        id: "rrf", lane: "RRF", type: "EU RRF", name: "Recovery allocation", original: 6_000_000, balance: 240_000,
-        deadline: RRF_DEADLINE, deadlineAt: 1, burn: 240_000, predicted: [],
+        id: "rrf", lane: "EU", type: "EU RRF", name: "EU recovery money", original: 6_000_000, balance: 0,
+        deadline: RRF_DEADLINE, deadlineAt: 1, burn: 0, predicted: [],
       },
       {
         id: "own", lane: "OWN", type: "OWN BUDGET", name: "Operating budget", original: 9_000_000, balance: 6_300_000,
@@ -143,12 +153,12 @@ const HAND: Ledger[] = [
     ],
   },
   {
-    slug: "pt-0091",
-    buyer: "Agency PT-0091",
+    slug: "pt-l-0091",
+    buyer: "Agency PT-L-0091",
     code: "PT · AGENCY",
     pots: [
-      { id: "rrf", lane: "RRF", type: "EU RRF", name: "Recovery allocation", original: 52_000_000, balance: 900_000, deadline: RRF_DEADLINE, deadlineAt: 1, burn: 900_000, predicted: [] },
-      { id: "cap", lane: "CAP", type: "FRAMEWORK CAP", name: "Civil works framework", original: 18_000_000, balance: 0, deadline: "ENDS " + monthLabel(9, true), deadlineAt: 0, burn: 0, capUsed: 100, predicted: [] },
+      { id: "rrf", lane: "EU", type: "EU RRF", name: "EU recovery money", original: 52_000_000, balance: 0, deadline: RRF_DEADLINE, deadlineAt: 1, burn: 0, predicted: [] },
+      { id: "cap", lane: "CAP", type: "FRAMEWORK CAP", name: "Civil works contract", original: 18_000_000, balance: 0, deadline: "ENDS " + monthLabel(9, true), deadlineAt: 0, burn: 0, capUsed: 100, predicted: [] },
       {
         id: "own", lane: "OWN", type: "OWN BUDGET", name: "Capital budget 2027", original: 4_000_000, balance: 4_000_000, deadline: "31 DEC 2027", deadlineAt: 13, burn: 300_000,
         predicted: [{ month: 9, p: 0.29, title: "Maintenance works", value: 600_000, signal: "COPY" }],
@@ -158,8 +168,8 @@ const HAND: Ledger[] = [
 ];
 
 const TYPE_OF: Record<SignalKey, PotType> = { LOANS: "EIB LOAN", CLIFF: "EU RRF", CAP: "FRAMEWORK CAP", ELECTION: "INVESTMENT PLAN", COPY: "OWN BUDGET" };
-const LANE_OF: Record<PotType, string> = { "EIB LOAN": "LOAN", "EU RRF": "RRF", "FRAMEWORK CAP": "CAP", "OWN BUDGET": "OWN", "INVESTMENT PLAN": "PLAN" };
-const NAME_OF: Record<PotType, string> = { "EIB LOAN": "EIB loan", "EU RRF": "Recovery allocation", "FRAMEWORK CAP": "Framework contract", "OWN BUDGET": "Own budget", "INVESTMENT PLAN": "Investment plan" };
+const LANE_OF: Record<PotType, string> = { "EIB LOAN": "LOAN", "EU RRF": "EU", "FRAMEWORK CAP": "LIMIT", "OWN BUDGET": "OWN", "INVESTMENT PLAN": "PLAN" };
+const NAME_OF: Record<PotType, string> = { "EIB LOAN": "EU bank loan", "EU RRF": "EU recovery money", "FRAMEWORK CAP": "Multi-year contract", "OWN BUDGET": "Own budget", "INVESTMENT PLAN": "Investment plan" };
 
 function generate(slug: string): Ledger | null {
   const rows = ROWS.filter((r) => r[1] === slug);
@@ -187,7 +197,7 @@ function generate(slug: string): Ledger | null {
     const type = TYPE_OF[s.signals[0]];
     const original = Math.round(3 + r() * 30) * 1_000_000;
     pots.push({
-      id: `s${i}`, lane: LANE_OF[type], type, name: s.category + " budget", original, balance: Math.round(original * 0.02),
+      id: `s${i}`, lane: LANE_OF[type], type, name: s.category + " budget", original, balance: 0,
       deadline: type === "EU RRF" ? RRF_DEADLINE : null, deadlineAt: Math.max(0, s.emptyAt),
       burn: 0, capUsed: type === "FRAMEWORK CAP" ? 100 : undefined, predicted: [],
     });
@@ -201,7 +211,7 @@ function generate(slug: string): Ledger | null {
   }
   const src = rows[0] ?? null;
   const st = stops[0] ?? null;
-  return { slug, buyer: src ? src[0] : st!.buyer, code: `${src ? src[2] : st!.country} · BUYER`, pots };
+  return { slug, buyer: src ? src[0] : st!.buyer, code: `${src ? src[2] : st!.country} · ${(src ? src[0] : st!.buyer).split(" ").slice(0, -1).join(" ").toUpperCase()}`, pots };
 }
 
 const LEDGER_CACHE = new Map<string, Ledger | null>();
@@ -216,23 +226,34 @@ export type Alert = {
   lead: number; pTender: number; pWin: number; value: number; margin: number; bidCost: number; ev: number;
   pot: { id: string; name: string; type: PotType; remaining: number; spentPct: number; deadline: string | null; state: PotState; balance: number; original: number; burn: number };
   why: string;
+  trigger: string;
   actions: string[];
   wildcard?: string;
 };
 const ACTIONS: Record<SignalKey, string[]> = {
   ELECTION: ["Meet the buyer's adviser", "Prepare references", "Watch for prior notice"],
-  LOANS: ["Read the loan's project sheet", "Map the works packages", "Line up a local partner"],
-  CAP: ["Track cap usage monthly", "Prepare a re-tender offer", "Answer market consultation"],
+  LOANS: ["Read the bank's project sheet", "Map the works packages", "Line up a local partner"],
+  CAP: ["Track the contract's spend monthly", "Prepare a re-tender offer", "Answer the market consultation"],
   CLIFF: ["Pre-qualify this month", "Bid before 31 Dec", "Plan for the drop after"],
   COPY: ["Study the first buyer's spec", "Ask them for a reference", "Pitch the neighbours"],
 };
 function why(sig: SignalKey, pot: Pot, category: string, lead: number) {
   switch (sig) {
-    case "LOANS": return `Loan pot ${eurS(pot.balance)} undrawn of ${eurS(pot.original)}, burning ${eurS(pot.burn)}/mo; ${category.toLowerCase()} not yet tendered.`;
-    case "CLIFF": return `${eurS(pot.balance)} of EU recovery money left, payable by 31 Dec 2026.`;
-    case "CAP": return `Framework cap ${pot.capUsed}% used at ${eurS(pot.burn)}/mo: spent out in ~${lead} mo, before its end date.`;
-    case "ELECTION": return `New council since Mar 2026; advisory work comes first in its plan.`;
-    case "COPY": return `A neighbouring buyer bought ${category.toLowerCase()} and it worked; peers follow in 6-18 mo.`;
+    case "LOANS": return `European Investment Bank loan: ${eurS(pot.balance)} of ${eurS(pot.original)} still to spend, at ${eurS(pot.burn)} a month; ${category.toLowerCase()} not yet tendered.`;
+    case "CLIFF": return `${eurS(pot.balance)} of EU recovery money left, and it must be paid out by 31 Dec 2026.`;
+    case "CAP": return `The current contract's spending limit is ${pot.capUsed}% used, at ${eurS(pot.burn)} a month: used up in ~${lead} months, long before its end date.`;
+    case "ELECTION": return `New council since March 2026; advisory work comes first in its plan.`;
+    case "COPY": return `A neighbouring buyer bought ${category.toLowerCase()} and it worked; peers follow within 6-18 months.`;
+  }
+}
+/** Short "why now" for the bid book row. */
+function trigger(sig: SignalKey, pot: Pot) {
+  switch (sig) {
+    case "LOANS": return `Loan: ${eurS(pot.balance)} left`;
+    case "CLIFF": return `EU money: ${eurS(pot.balance)} left`;
+    case "CAP": return `Limit ${pot.capUsed}% used`;
+    case "ELECTION": return "Elected Mar 2026";
+    case "COPY": return "Neighbour bought it";
   }
 }
 
@@ -247,11 +268,12 @@ export const ALERTS: Alert[] = ROWS.map(([buyer, slug, country, category, signal
     buyer, slug, country, category, signals, lead: pred.month, pTender: pred.p, pWin, value, margin, bidCost, ev, wildcard,
     pot: { id: pot.id, name: pot.name, type: pot.type, remaining, spentPct: Math.round((1 - remaining) * 100), deadline: pot.deadline, state: potState(pot), balance: pot.balance, original: pot.original, burn: pot.burn },
     why: why(signals[0], pot, category, pred.month),
+    trigger: trigger(signals[0], pot),
     actions: ACTIONS[signals[0]],
   };
 });
 
-export const LEDGER_SLUGS = Array.from(new Set(["fr-n-0412", "pt-0091", ...ALERTS.map((a) => a.slug), ...STOPS.map((s) => s.slug)]));
+export const LEDGER_SLUGS = Array.from(new Set(["fr-n-0412", "pt-l-0091", ...ALERTS.map((a) => a.slug), ...STOPS.map((s) => s.slug)]));
 
 /* ---------------- Tallinn: historical case file (real facts, no live prediction) ---------------- */
 export const TALLINN_CASE = {
@@ -303,7 +325,7 @@ export const COUNTRIES: Country[] = (() => {
     return { status, behindPct, series };
   });
   // codes follow no ranking (so the grid reads as a comparison, not a sorted list)
-  return raw.map((c, i) => ({ ...c, code: `COUNTRY ${String(i + 1).padStart(2, "0")}` }));
+  return raw.map((c, i) => ({ ...c, code: `EU-${String(i + 1).padStart(2, "0")}` }));
 })();
 export const CLIFF_STOPS: Stop[] = STOPS.filter((s) => s.signals.includes("CLIFF"));
 
@@ -312,13 +334,13 @@ export const CLIFF_STOPS: Stop[] = STOPS.filter((s) => s.signals.includes("CLIFF
 const codeOf = (buyer: string) => buyer.split(" ").pop()!;
 function bookRow(code: string) {
   const a = ALERTS.find((x) => codeOf(x.buyer) === code);
-  if (a) return { code, signal: a.signals[0], ev: Math.round(a.ev / 1000), wildcard: a.wildcard };
+  if (a) return { code, signal: a.signals[0], ev: Math.round(a.ev / 1000), category: a.category, wildcard: a.wildcard };
   const s = STOPS.find((x) => codeOf(x.buyer) === code)!;
-  return { code, signal: s.signals[0], ev: Math.round(s.ev / 1000) };
+  return { code, signal: s.signals[0], ev: Math.round(s.ev / 1000), category: s.category };
 }
 /** Same EVs as the app's bid book (derived from ALERTS / STOPS), shown in the order the chapter shuffles. */
-export const BOOK_ROWS: { code: string; signal: SignalKey; ev: number; wildcard?: string }[] =
-  ["FR-N-0412", "PT-0091", "LV-R-0233", "ES-R-0217", "IT-P-0716", "NL-W-0310", "IT-P-1180"].map(bookRow);
+export const BOOK_ROWS: { code: string; signal: SignalKey; ev: number; category: string; wildcard?: string }[] =
+  ["FR-N-0412", "PT-L-0091", "LV-R-0233", "ES-R-0217", "IT-P-0716", "NL-W-0310", "IT-P-1180"].map(bookRow);
 export const BOOK_SHUFFLE = [1, 5, 2, 4, 0, 6, 3];
 
 /** Town graph, precomputed (jittered hex lattice; BFS distance from the central origin, -1 = beyond reach). */

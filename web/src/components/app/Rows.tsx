@@ -3,16 +3,15 @@ import Link from "next/link";
 import type { Alert, Stop } from "@/data/sim";
 import { SignalTags } from "@/components/shared/Signal";
 import { ProbPips } from "@/components/shared/bits";
-import { VesselMini } from "@/components/shared/Vessel";
 import { Term } from "@/components/shared/Term";
 import { eur } from "@/lib/motion";
 
-export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_132px_56px_56px_92px_48px]";
+export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_128px_72px_104px_minmax(0,150px)_92px]";
 
 export function BidHeader() {
   return (
     <div className={`t-meta hidden h-9 items-center gap-4 border-b border-ink text-ink-2 md:grid ${ROW_COLS}`}>
-      <span>#</span><span>Buyer / category</span><span>Signal</span><span><Term k="LEAD">Lead</Term></span><span><Term k="P(T)">P(T)</Term></span><span className="text-right"><Term k="EV" align="right">EV</Term></span><span>Pot</span>
+      <span>#</span><span><Term k="BUYER CODES" align="left">Buyer</Term> / what they&apos;ll buy</span><span>Signal</span><span><Term k="PUBLISHED IN">Expected</Term></span><span><Term k="CHANCE">Chance</Term></span><span><Term k="WHY NOW">Why now</Term></span><span className="text-right"><Term k="EXPECTED €" align="right">Expected €</Term></span>
     </div>
   );
 }
@@ -22,7 +21,7 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Alert; rank: numb
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${a.buyer}, ${a.category}, expected value ${eur(a.ev)}, lead about ${a.lead} months. Open detail.`}
+      aria-label={`${a.buyer}, ${a.category}: you can expect to win ${eur(a.ev)}; tender in about ${a.lead} months. Open detail.`}
       onMouseEnter={() => onHover(a.id)}
       onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(a.id)}
@@ -36,16 +35,16 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Alert; rank: numb
         <span className="t-body block truncate font-medium">{a.buyer}</span>
         <span className="t-body block truncate text-ink-2">{a.category}</span>
       </span>
-      <span className="t-fig-sm flex items-center justify-end gap-1 pt-0.5 text-right md:order-6 md:pt-0">
-        <span className="max-md:text-[18px]">{eur(a.ev)}</span><span className="text-flow" aria-hidden="true">↓</span>
+      <span className="t-fig-sm flex items-center justify-end gap-1 pt-0.5 text-right text-flow md:order-7 md:pt-0">
+        <span className="max-md:text-[18px]">{eur(a.ev)}</span>
       </span>
       <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3 md:contents">
         <span className="md:order-3"><SignalTags ks={a.signals} /></span>
-        <span className="mono text-[13px] md:order-4">~{a.lead} MO</span>
+        <span className="mono text-[13px] md:order-4">in ~{a.lead} mo</span>
         <span className="md:order-5"><ProbPips p={a.pTender} /></span>
         {a.wildcard && <span className="t-meta text-flow md:hidden">{a.wildcard}</span>}
       </span>
-      <span className="hidden md:order-7 md:flex md:justify-center"><VesselMini fill={a.pot.remaining} state={a.pot.state} w={16} h={24} label={`${a.pot.name}: ${Math.round(a.pot.remaining * 100)}% left`} /></span>
+      <span className="mono hidden truncate text-[12px] text-ink-2 md:order-6 md:block" title={a.why}>{a.trigger}</span>
     </div>
   );
 }
@@ -62,7 +61,7 @@ export function StopRow({ s }: { s: Stop }) {
         <span className="t-body block truncate font-medium">{s.buyer}</span>
         <span className="t-body block truncate text-ink-2">{s.category}</span>
       </span>
-      <span className="t-fig-sm pt-0.5 text-right text-stop">{eur(s.ev)}</span>
+      <span className="t-fig-sm pt-0.5 text-right text-stop" title="Expected loss if you bid">{eur(s.ev)}</span>
       <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3">
         <SignalTags ks={s.signals} tone="stop" />
         <span className="t-meta text-stop">{s.reason}</span>

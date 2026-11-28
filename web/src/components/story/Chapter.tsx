@@ -20,6 +20,8 @@ export function Chapter({
   note,
   gate,
   link,
+  tag,
+  legend,
   three = false,
   visual,
 }: {
@@ -33,6 +35,10 @@ export function Chapter({
   /** First chapter: waits for the cover to lift before revealing. */
   gate?: boolean;
   link?: { href: string; label: string };
+  /** Small secondary reference (a legal / ID tag) under the sentence. */
+  tag?: string;
+  /** One-line key for the visual, shown under it. */
+  legend?: ReactNode;
   /** Visual draws into the shared WebGL canvas. */
   three?: boolean;
   visual: (c: Clock) => ReactNode;
@@ -91,16 +97,22 @@ export function Chapter({
               ))}
             </h2>
             <p className="reveal-fade t-lead mt-4 max-w-[32ch] text-ink-2 md:mt-6" style={{ ["--d" as string]: "200ms" }}>{sentence}</p>
+            {tag && <p className="reveal-fade t-meta mt-4 inline-flex border border-line px-2 py-1 text-ink-2" style={{ ["--d" as string]: "240ms" }}>{tag}</p>}
             {link && (
               <Link href={link.href} className="reveal-fade t-meta mt-3 inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink-2" style={{ ["--d" as string]: "260ms" }}>{link.label}</Link>
             )}
           </div>
         </div>
-        <div className="reveal-fade relative min-h-0 self-stretch lg:col-span-8 lg:self-center" style={{ ["--d" as string]: "120ms" }}>
-          <div className="relative h-full w-full lg:h-[78svh]">
+        <div className="reveal-fade relative flex min-h-0 flex-col self-stretch lg:col-span-8 lg:self-center" style={{ ["--d" as string]: "120ms" }}>
+          <div className="relative min-h-0 w-full flex-1 lg:h-[72svh] lg:flex-none">
             <PhoneCtx.Provider value={phone}>{visual({ active, t0: clock.t0, phone })}</PhoneCtx.Provider>
           </div>
-          {note && <p className="t-meta absolute top-0 right-0 text-ink-2 max-lg:hidden">{note}</p>}
+          {(legend || note) && (
+            <div className="relative z-[3] flex items-start justify-between gap-6 border-t border-line pt-3 max-lg:hidden">
+              <p className="t-meta flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-2">{legend}</p>
+              {note && <p className="t-meta shrink-0 text-ink-2">{note}</p>}
+            </div>
+          )}
         </div>
         {note && (
           <p className="t-meta flex items-center justify-end border-t border-line pt-3 text-ink-2 lg:hidden" aria-hidden="true">{note}</p>
@@ -111,7 +123,8 @@ export function Chapter({
 }
 
 /** Fixed right-edge chapter ticks (desktop). */
-export function ProgressRail({ count }: { count: number }) {
+export function ProgressRail({ labels }: { labels: string[] }) {
+  const count = labels.length;
   const [active, setActive] = useState(-1);
   const [hide, setHide] = useState(false);
   useEffect(() => {
@@ -135,8 +148,9 @@ export function ProgressRail({ count }: { count: number }) {
   return (
     <nav aria-label="Chapters" className={`fixed top-1/2 right-4 z-30 hidden -translate-y-1/2 flex-col items-end gap-0 transition-opacity duration-[240ms] lg:flex ${hide ? "pointer-events-none opacity-0" : ""}`}>
       {Array.from({ length: count }, (_, i) => (
-        <a key={i} href={`#ch-${i + 1}`} aria-label={`Chapter ${i + 1}`} aria-current={i === active ? "true" : undefined} className="flex h-6 w-8 items-center justify-end">
-          <span className={`block transition-all duration-[240ms] ${i === active ? "h-[2px] w-4 bg-ink" : "h-px w-2 bg-ghost"}`} />
+        <a key={i} href={`#ch-${i + 1}`} aria-label={`${String(i + 1).padStart(2, "0")} ${labels[i]}`} aria-current={i === active ? "true" : undefined} className="group relative flex h-6 w-8 items-center justify-end">
+          <span className="t-meta pointer-events-none absolute right-8 bg-paper px-1.5 whitespace-nowrap text-ink opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-visible:opacity-100">{String(i + 1).padStart(2, "0")} · {labels[i]}</span>
+          <span className={`block transition-all duration-[240ms] ${i === active ? "h-[2px] w-4 bg-ink" : "h-px w-2 bg-ghost group-hover:w-3 group-hover:bg-ink"}`} />
         </a>
       ))}
     </nav>

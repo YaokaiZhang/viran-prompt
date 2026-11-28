@@ -6,7 +6,7 @@ import { Vessel } from "./Vessel";
 
 /** The once-per-screen label. */
 export function SimulatedBadge({ className = "" }: { className?: string }) {
-  return <span className={`t-meta inline-flex h-6 items-center border border-mute px-2 text-ink-2 ${className}`}>Simulated</span>;
+  return <span title="Simulated data: buyers, funds and numbers are made up until the real backend is connected." className={`t-meta inline-flex h-6 items-center border border-ink px-2 text-ink ${className}`}>Simulated data</span>;
 }
 
 /** Rolling digits (--dur-count). Non-digits are static. Starts from zeros on mount. */
@@ -43,8 +43,11 @@ export function Odometer({ value, className = "" }: { value: string; className?:
 export function ProbPips({ p }: { p: number }) {
   const n = Math.round(p * 5);
   return (
-    <span className="inline-flex gap-[3px]" role="img" aria-label={`Probability of tender ${Math.round(p * 100)}%`}>
-      {Array.from({ length: 5 }, (_, i) => <span key={i} className={`block h-2.5 w-1.5 ${i < n ? "bg-ink" : "bg-ghost"}`} />)}
+    <span className="inline-flex items-center gap-2" role="img" aria-label={`Chance of tender ${Math.round(p * 100)}%`}>
+      <span className="inline-flex gap-[3px]" aria-hidden="true">
+        {Array.from({ length: 5 }, (_, i) => <span key={i} className={`block h-2.5 w-1.5 ${i < n ? "bg-ink" : "bg-ghost"}`} />)}
+      </span>
+      <span className="mono text-[13px]" aria-hidden="true">{Math.round(p * 100)}%</span>
     </span>
   );
 }
