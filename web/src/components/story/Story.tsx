@@ -10,6 +10,13 @@ import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META, REAL_EU_CYCLE, REAL_EU
 import { MODEL, modelRow, rulesRow } from "@/data/model";
 import { COVERAGE } from "@/data/coverage";
 import { PITCH } from "@/data/sim";
+
+type PlanArm = { ap: number };
+/** Polish plan backtest, written by the pipeline into model.json (not part of the typed core). */
+const PL_PLANS = (MODEL as unknown as {
+  pl_plans: { fetch: { plans_ours: number }; backtest: { archive: { pl: { base: PlanArm; plans: PlanArm } } } };
+}).pl_plans;
+const PL_PL = PL_PLANS.backtest.archive.pl;
 import { SCORED } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
@@ -166,14 +173,15 @@ export function Story() {
         tag={`TED award notices ${REAL_EU_PROFILE.period} · compared within country, year, category and procedure`}
         note="Real data · TED"
         visual={(c) => <ProfileBars clock={c} rows={PROFILE_ROWS} />} />
-      <Chapter id="ch-7" index={7} kicker="Next · Polish procurement plans" title={"Plans before\nthe call."}
-        sentence={`Polish buyers publish yearly procurement plans. We are adding them now. In an early test, a planned new buyer + category pair got a TED call ${pct(PITCH.plans.planned)} of the time, against ${pct(PITCH.plans.unplanned, 1)} for unplanned ones. Early, and not yet in the score.`}
-        status={{ tone: "progress", text: "In progress · early test" }}
-        note="Early test · Poland"
+      <Chapter id="ch-7" index={7} kicker="Tested · Polish procurement plans" title={"Plans before\nthe call."}
+        sentence={`Polish buyers publish yearly procurement plans. We fetched ${PL_PLANS.fetch.plans_ours.toLocaleString("en")} plans of our buyers and tested them. Planned pairs do get more calls, but the buyer's own history already shows it: the score for Polish pairs moves from ${PL_PL.base.ap.toFixed(3)} to ${PL_PL.plans.ap.toFixed(3)}. Plans show on alerts as evidence, not in the score.`}
+        status={{ tone: "notfound", text: "Tested · no extra lift" }}
+        tag="Polish plans (e-Zamówienia) · walk-forward on archive years · same rows with and without plans"
+        note="Real data · Poland"
         visual={(c) => (
           <PlansEarly clock={c} bars={[
-            { label: "Planned in a Polish procurement plan", v: PITCH.plans.planned, tone: "flow", text: pct(PITCH.plans.planned), dashed: true },
-            { label: "Not in a plan", v: PITCH.plans.unplanned, tone: "mute", text: pct(PITCH.plans.unplanned, 1), dashed: true },
+            { label: "Polish pairs · model without plans", v: PL_PL.base.ap, tone: "mute", text: PL_PL.base.ap.toFixed(3) },
+            { label: "Polish pairs · model with plans", v: PL_PL.plans.ap, tone: "flow", text: PL_PL.plans.ap.toFixed(3) },
           ]} />
         )} />
       <Chapter id="ch-8" index={8} kicker="The bid book" title={"Ranked by\nwhat you win."}
@@ -205,7 +213,7 @@ export function Story() {
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
           <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–7: real measurements · Chapters 1 and 8: illustrations</p>
-          <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED archive 2017–2025 and TED 2026 · TED award notices 2019–2023 · Polish grants (Polski Ład) and the BZP portal · Polish procurement plans (early)</p>
+          <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED archive 2017–2025 and TED 2026 · TED award notices 2019–2023 · Polish grants (Polski Ład) and the BZP portal · Polish procurement plans (tested)</p>
         </footer>
       </section>
     </>

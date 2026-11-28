@@ -14,7 +14,7 @@ export const SIMULATED = true;
  * Measured results quoted in the story that no data file carries yet (all others are read from
  * model.json, coverage.json, real/meta.json, real/eu_cycle.json and real/eu_profile.json).
  * grant: Polish government grants 2021-23 (Polski Ład, PIS) matched to tenders on the national BZP
- *   portal; detail on /cliff#grant-tender. plans: early feasibility test of Polish procurement plans
+ *   portal; detail on /cliff#grant-tender. plans: removed (Polish plans tested, see model.json pl_plans)
  *   (work in progress, not in the score). These are real measurements, not simulated.
  */
 /** Grant -> tender numbers come from the same file as /cliff#grant-tender, so the story cannot drift. */
@@ -24,7 +24,6 @@ export const PITCH = {
     within12: GH.within_12m, within18: GH.within_18m, placebo12: GH.placebo_12m, placebo18: GH.placebo_18m,
     before12: GH.before_12m, medianLagMonths: GH.median_lag_months, peakMonth: GH.peak_month,
   },
-  plans: { planned: 0.27, unplanned: 0.014 },
 } as const;
 
 export type SignalKey = "CLIFF" | "LOANS" | "CAP" | "ELECTION" | "COPY";

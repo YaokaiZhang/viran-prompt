@@ -380,17 +380,17 @@ export function ProfileBars({ clock, rows }: { clock: Clock; rows: { label: stri
   );
 }
 
-/* ------------------------------------------------------------------ 07 · Polish procurement plans: early feasibility test */
+/* ------------------------------------------------------------------ 07 · Polish procurement plans: backtest with vs without plans */
 export function PlansEarly({ clock, bars }: { clock: Clock; bars: Bar[] }) {
   const ph = usePhone();
   const t = useT(clock, 8, 6.5);
   const fade = 1 - seg(t, 7.4, 7.9);
   const { x0 } = W(ph);
   return (
-    <Stage label={`Early feasibility test, Polish procurement plans: ${bars.map((b) => `${b.label}: ${b.text}`).join(". ")}. Early test, in progress.`}>
+    <Stage label={`Polish procurement plans, backtest average precision: ${bars.map((b) => `${b.label}: ${b.text}`).join(". ")}. Tested, no extra lift, not in the score.`}>
       <g opacity={fade}>
         <T x={x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "New buyer + category pairs with a TED call" : "New buyer + category pairs that got a TED call"}</T>
-        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>EARLY TEST · IN PROGRESS · NOT YET IN THE SCORE</T>
+        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>AVERAGE PRECISION · TESTED · NOT IN THE SCORE</T>
         <Bars t={t} bars={bars} max={0.35} y0={ph ? 130 : 170} rowH={ph ? 80 : 90} labelW={250} ph={ph} />
       </g>
     </Stage>
