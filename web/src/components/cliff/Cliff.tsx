@@ -6,6 +6,10 @@ import { PageHeader } from "@/components/app/AppShell";
 import { fmtDate } from "@/lib/real";
 import { useWidth } from "@/lib/hooks";
 import { Legend } from "@/components/shared/Term";
+import { MoneyCycle, TenderProfile } from "./MoneyCycle";
+import { REAL_EU_CYCLE } from "@/data/real";
+
+const CLIFF_NOW = REAL_EU_CYCLE.effects.cliff_octnov_2026_vs_2025;
 
 const RRF = REAL_RRF;
 const LINK = RRF.ted_link;
@@ -225,6 +229,8 @@ export function CliffView() {
         </div>
       </section>
 
+      <MoneyCycle />
+
       <section aria-labelledby="cliff-honest" className="border-t border-ink">
         <div className="page grid gap-6 py-6 md:grid-cols-3 md:py-8">
           <div>
@@ -236,9 +242,10 @@ export function CliffView() {
             <p className="t-body mt-2 text-ink-2">{RRF.countries.filter((c) => isBehind(c.disbursed_share)).length} of 27 countries are below the EU-wide {pct(EU_SHARE, 1)} paid. {last.name} has had only pre-financing ({last.milestones_fulfilled} of {last.milestones_total} milestones met).</p>
           </div>
           <div>
-            <h2 className="t-label text-stop">⊘ Not seen yet: a rush to tender</h2>
+            <h2 className="t-label text-stop">Real: the drop has started, the rush has not</h2>
             <p className="t-body mt-2 text-ink-2">
-              In our TED calls, being behind does not go with more EU-funded calls (r = {R_TEXT}, {LINK.countries} countries with {LINK.min_calls}+ calls).
+              Across all TED calls, EU-funded calls in {REAL_EU_CYCLE.partial_quarter.days} run at ×{CLIFF_NOW.ratio.toFixed(2)} of last year&apos;s level (above). No last-minute rush showed up first.
+              In our ~3% dataset sample, being behind does not go with more EU-funded calls (r = {R_TEXT}, {LINK.countries} countries with {LINK.min_calls}+ calls).
               {BEHIND_JUN?.eu_share != null && BEHIND_OCT?.eu_share != null && <> Pooled, countries behind run a higher EU-funded share all year (a few large senders such as RO and PL), but it is not climbing: {pct(BEHIND_JUN.eu_share)} in June, {pct(BEHIND_OCT.eu_share)} in October.</>}
             </p>
           </div>
@@ -248,7 +255,7 @@ export function CliffView() {
       <section aria-label="EU-funded share of calls per month" className="border-t border-ink">
         <div className="page py-6 md:py-10">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="t-label text-ink-2">Our TED calls: share flagged EU-funded, per month</h2>
+            <h2 className="t-label text-ink-2">Dataset sample (~3% of calls, since {monthLabel(DATA_MONTHS[0])}): share flagged EU-funded, per month, by recovery-payment status</h2>
             <p className="t-meta flex flex-wrap items-center gap-4 text-ink-2">
               <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-stop" />{LINK.behind_codes.length} countries below EU-wide paid share</span>
               <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-ink-2" />The other {27 - LINK.behind_codes.length}</span>
@@ -259,11 +266,14 @@ export function CliffView() {
           </div>
           <ShareByMonth />
           <p className="t-meta mt-4 max-w-[110ch] text-ink-2">
-            {REAL_CLIFF.note} {BEHIND_PEAK?.eu_share != null && <>Highest full month for countries behind: {monthLabel(BEHIND_PEAK.month)}, {pct(BEHIND_PEAK.eu_share)}. </>}
+            In this ~3% sample the monthly share is too noisy to show the drop that the full TED series above shows. {BEHIND_PEAK?.eu_share != null && <>Highest full month for countries behind: {monthLabel(BEHIND_PEAK.month)}, {pct(BEHIND_PEAK.eu_share)}. </>}
             The eForms flag says a contract is EU-financed but does not name the programme, so recovery-fund calls cannot be isolated.
+            Source: the provided dataset joined to TED, a ~3% sample of these buyers&apos; calls; the full-TED quarterly series above supersedes it for the overall trend.
           </p>
         </div>
       </section>
+
+      <TenderProfile />
 
       <div className="border-t border-ink">
         <div className="page flex flex-wrap items-center justify-between gap-3 py-3">

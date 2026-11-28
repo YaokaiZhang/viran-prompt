@@ -7,7 +7,7 @@ const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT
 const ymOf = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
 /**
- * Bid book hero: calls expected per month (sum of the monthly chances of the alerts open that month).
+ * Bid book hero: calls expected per month (sum of the alerts' chances for that month).
  * Hovering a row lights up its window; clicking a month filters the list to alerts open that month.
  */
 export function HorizonStrip({ alerts, hovered, month, onMonth }: { alerts: Scored[]; hovered: string | null; month: string | null; onMonth: (m: string | null) => void }) {
@@ -25,7 +25,10 @@ export function HorizonStrip({ alerts, hovered, month, onMonth }: { alerts: Scor
     return Array.from({ length: n }, (_, k) => {
       const i = start + k;
       const open = alerts.filter((a) => monthIndex(a.window.from) <= i && i <= monthIndex(a.window.to));
-      return { i, open: open.length, calls: open.reduce((s, a) => s + a.probability, 0) };
+      const ym = ymOf(i);
+      // model alerts: sum of each alert's chance in this month; rule-based fallback: monthly chance while the window is open
+      const calls = alerts.reduce((s, a) => s + (a.p_month ? a.p_month[ym] ?? 0 : monthIndex(a.window.from) <= i && i <= monthIndex(a.window.to) ? a.probability : 0), 0);
+      return { i, open: open.length, calls };
     });
   }, [alerts, n, start]);
   const max = Math.max(1, ...bars.map((b) => b.calls));

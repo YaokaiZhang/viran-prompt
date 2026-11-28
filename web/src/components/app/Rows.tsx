@@ -5,19 +5,34 @@ import { RuleTags } from "@/components/shared/Rule";
 import { ProbPips } from "@/components/shared/bits";
 import { Term } from "@/components/shared/Term";
 import { eur } from "@/lib/motion";
-import { fmtMoney, fmtWindow, fmtWindowShort, type Scored } from "@/lib/real";
+import type { Tier } from "@/data/real";
+import { fmtMoney, fmtMonth, fmtWindow, fmtWindowShort, TIER_LABEL, TIER_TIP, type Scored } from "@/lib/real";
 
-export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_132px_104px_96px_116px_80px]";
+export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_212px_112px_96px_116px_80px]";
+
+/** Model tier: "Likely" (solid) or "Watch" (outline). Hover explains it. */
+export function TierTag({ t }: { t: Tier }) {
+  return (
+    <span title={TIER_TIP[t]} className={`t-meta inline-flex h-5 items-center gap-1.5 border px-1.5 whitespace-nowrap ${t === "likely" ? "border-flow bg-flow text-paper" : "border-flow text-flow"}`}>
+      <span aria-hidden="true" className={`block h-1.5 w-1.5 ${t === "likely" ? "bg-paper" : "border border-flow"}`} />
+      {TIER_LABEL[t]}
+    </span>
+  );
+}
+
+/** "MAR 27" */
+const shortMonth = (ym: string) => fmtWindowShort({ from: ym, to: ym });
 
 const TIP_WINDOW = "When the call is expected to be published.";
-const TIP_CHANCE = "Chance the buyer publishes a call in this category at some point during the window (not per month).";
+const TIP_CHANCE = "Chance the buyer publishes at least one call in this category during the 3-month window (not per month).";
+const TIP_WHY = "Model tier, and the biggest reason behind the score. Open a row for all reasons and the chance per month.";
 const TIP_VALUE = "The last value the buyer published for this kind of purchase, as published.";
 const TIP_EV = "Chance in window × your win chance × value × your margin − cost of bidding. Open a row to see each step.";
 
 export function BidHeader() {
   return (
     <div className={`t-meta hidden h-12 items-center gap-4 border-b border-ink leading-tight text-ink-2 md:grid ${ROW_COLS}`}>
-      <span>#</span><span>Buyer / what they&apos;ll buy</span><span>Why</span><span><Term k={TIP_WINDOW}>Window</Term></span><span className="leading-[1.7]"><Term k={TIP_CHANCE}>Chance in window</Term></span><span className="text-right"><Term k={TIP_VALUE} align="right">Value</Term></span><span className="text-right"><Term k={TIP_EV} align="right">Expected €</Term></span>
+      <span>#</span><span>Buyer / what they&apos;ll buy</span><span><Term k={TIP_WHY}>Why</Term></span><span><Term k={TIP_WINDOW}>Window · peak</Term></span><span className="leading-[1.7]"><Term k={TIP_CHANCE}>Chance in window</Term></span><span className="text-right"><Term k={TIP_VALUE} align="right">Value</Term></span><span className="text-right"><Term k={TIP_EV} align="right">Expected €</Term></span>
     </div>
   );
 }
@@ -28,7 +43,7 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Scored; rank: num
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${a.buyer}, ${a.cpv_label}: expected ${fmtWindow(a.window)}, ${Math.round(a.pWindow * 100)}% chance${a.ev !== null ? `, expected ${eur(a.ev)}` : ""}. Open detail.`}
+      aria-label={`${a.buyer}, ${a.cpv_label}: ${a.tier ? `${TIER_LABEL[a.tier]}, ` : ""}expected ${fmtWindow(a.window)}, ${Math.round(a.pWindow * 100)}% chance${a.ev !== null ? `, expected ${eur(a.ev)}` : ""}. Open detail.`}
       onMouseEnter={() => onHover(a.id)}
       onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(a.id)}
@@ -46,8 +61,14 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Scored; rank: num
         {a.ev === null ? <span title="No value published">—</span> : eur(a.ev)}
       </span>
       <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3 md:contents">
-        <span className="md:order-3"><RuleTags ks={a.rules} /></span>
-        <span className="mono text-[12px] whitespace-nowrap md:order-4" title={fmtWindow(a.window)}>{fmtWindowShort(a.window)}</span>
+        <span className="flex min-w-0 flex-col gap-1 md:order-3">
+          {a.tier ? <span className="flex items-center gap-1.5"><TierTag t={a.tier} /></span> : <RuleTags ks={a.rules} />}
+          {a.reasons?.[0] && <span className="t-meta hidden truncate normal-case tracking-normal text-ink-2 md:block" title={a.reasons.map((r) => r.text).join(" · ")}>{a.reasons[0].text}</span>}
+        </span>
+        <span className="flex flex-col whitespace-nowrap md:order-4" title={fmtWindow(a.window)}>
+          <span className="mono text-[12px]">{fmtWindowShort(a.window)}</span>
+          {a.peak_month && <span className="t-meta text-ink-2" title={`Highest chance in ${fmtMonth(a.peak_month)}: ${Math.round(a.probability * 100)}% that month`}>peak {shortMonth(a.peak_month)} · {Math.round(a.probability * 100)}%</span>}
+        </span>
         <span className="md:order-5"><ProbPips p={a.pWindow} /></span>
       </span>
       <span className="hidden text-right md:order-6 md:block">

@@ -8,7 +8,8 @@ import { RuleTags } from "@/components/shared/Rule";
 import { ProbPips } from "@/components/shared/bits";
 import { useWidth } from "@/lib/hooks";
 import { eur } from "@/lib/motion";
-import { countryName, fmtDate, fmtMoney, fmtWindow, fmtWindowShort, monthIndex, NOW_MONTH, SCORED, sourceName, STOPS, type Scored } from "@/lib/real";
+import { TierTag } from "@/components/app/Rows";
+import { countryName, fmtDate, fmtMoney, fmtMonth, fmtWindow, fmtWindowShort, monthIndex, NOW_MONTH, SCORED, sourceName, STOPS, type Scored } from "@/lib/real";
 
 type NType = BuyerNotice["type"];
 const LANES: { t: NType; label: string }[] = [
@@ -86,7 +87,7 @@ function Timeline({ b, alerts, cases }: { b: Buyer; alerts: Scored[]; cases: Cas
             return (
               <g key={a.id} onMouseEnter={() => setTip({ x: (x0 + x1) / 2, y: callY - 18, title: `Expected call · ${t}`, sub: `${Math.round(a.pWindow * 100)}% chance in window` })} onMouseLeave={() => setTip(null)}>
                 <rect x={x0} y={callY - 13} width={x1 - x0} height={26} fill="#1DBF73" fillOpacity={0.28} stroke="#0E8A57" />
-                <text x={x0 + 4} y={callY - 18} fontFamily="var(--font-mono)" fontSize="10.5" letterSpacing="1" fill="#0E8A57">EXPECTED · {Math.round(a.pWindow * 100)}%</text>
+                <text x={x0 + 4} y={callY - 18} fontFamily="var(--font-mono)" fontSize="10.5" letterSpacing="1" fill="#0E8A57">{a.tier ? `${a.tier.toUpperCase()} · ` : "EXPECTED · "}{Math.round(a.pWindow * 100)}%</text>
                 {x1 - x0 > 96 && <text x={x0 + 6} y={callY + 4} fontFamily="var(--font-mono)" fontSize="10.5" letterSpacing="1" fill="#0A0A0A">{fmtWindowShort(a.window)}</text>}
               </g>
             );
@@ -127,8 +128,14 @@ function Timeline({ b, alerts, cases }: { b: Buyer; alerts: Scored[]; cases: Cas
 function AlertCard({ a }: { a: Scored }) {
   return (
     <Link href={`/app?alert=${a.id}`} className="group flex flex-col gap-3 border border-line p-4 transition-colors hover:border-ink hover:bg-flow-wash">
-      <div className="flex items-center justify-between gap-3"><RuleTags ks={a.rules} /><span className="mono text-[12px]">{fmtWindow(a.window)}</span></div>
+      <div className="flex items-center justify-between gap-3">{a.tier ? <TierTag t={a.tier} /> : <RuleTags ks={a.rules} />}<span className="mono text-[12px]">{fmtWindow(a.window)}</span></div>
       <p className="t-h3 text-[18px]">{a.cpv_label}</p>
+      {a.peak_month && <p className="t-meta text-ink-2">Peak {fmtMonth(a.peak_month)} · {Math.round(a.probability * 100)}% that month</p>}
+      {a.reasons && a.reasons.length > 0 && (
+        <ul className="flex flex-col gap-1 border-l-2 border-line pl-3 text-[13px] leading-snug text-ink-2">
+          {a.reasons.map((r) => <li key={r.text}>{r.text}</li>)}
+        </ul>
+      )}
       <div className="flex items-center justify-between gap-3">
         <ProbPips p={a.pWindow} />
         <span className={`t-fig-sm ${a.ev === null ? "text-mute" : a.ev < 0 ? "text-stop" : "text-flow"}`}>{a.ev === null ? "no value" : eur(a.ev)}</span>
@@ -158,11 +165,14 @@ function CaseCard({ c }: { c: Case }) {
       <p className={`t-label ${hit ? "text-flow" : "text-ink-2"}`}>{hit ? "✓ Past check · came true" : c.outcome === "missed" ? "Past check · missed" : "Past check · false alarm"}</p>
       <p className="t-h3 text-[18px]">{c.cpv_label}</p>
       <p className="text-[14px] leading-snug text-ink-2">
-        {hit && c.signal && c.tender
+        {c.reasons
+          ? c.summary
+          : hit && c.signal && c.tender
           ? <>Flagged on {fmtDate(c.cutoff)} from data before that day. Call published {fmtDate(c.tender.date)}, {c.lead_days_from_cutoff} days later.</>
           : c.outcome === "false_alarm" ? <>Flagged on {fmtDate(c.cutoff)} ({fmtWindow(c.predicted_window!)}); no call came by 26 Nov 2026.</>
           : c.tender ? <>Call published {fmtDate(c.tender.date)}; no rule had flagged it.</> : c.summary}
       </p>
+      {c.reasons && c.reasons.length > 0 && <p className="t-meta text-ink-2 normal-case tracking-normal">Top reason then: {c.reasons[0].text}</p>}
       {c.tender?.url && <a href={c.tender.url} target="_blank" rel="noreferrer" className="t-meta text-ink-2 underline underline-offset-4 hover:text-ink">The call · {sourceName(c.tender.notice_ref)} ↗</a>}
     </div>
   );

@@ -16,3 +16,10 @@ export const REAL_CLIFF = cliffJson as unknown as CliffFile;
 export const REAL_META = metaJson as unknown as MetaFile;
 /** RRF scoreboard figures, written by web/pipeline/export_rrf.py. */
 export const REAL_RRF = rrfJson as unknown as RrfFile;
+import euCycleJson from "./eu_cycle.json";
+import euProfileJson from "./eu_profile.json";
+import type { EuCycleFile, EuProfileFile } from "./types";
+/** EU-funded share of all TED calls per quarter, with measured ramp/cliff effects (web/pipeline/export_money.py). */
+export const REAL_EU_CYCLE = euCycleJson as unknown as EuCycleFile;
+/** EU-funded vs other tenders: single-bid and failure rates (web/pipeline/export_money.py). */
+export const REAL_EU_PROFILE = euProfileJson as unknown as EuProfileFile;

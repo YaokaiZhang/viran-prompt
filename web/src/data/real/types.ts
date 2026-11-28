@@ -12,6 +12,11 @@ export type Evidence = { date: string; notice_ref: string; url: string | null; w
 /** One additive term of a score: the rule that fired and its learned weight (its measured monthly hit rate). */
 export type ScoreTerm = { rule: RuleKey; label: string; weight: number };
 
+/** One plain-English reason behind a model score. weight = its contribution to the log-odds (coef x standardised value). */
+export type Reason = { text: string; weight: number };
+
+export type Tier = "likely" | "watch";
+
 export type Alert = {
   id: string; // "A001"
   rank: number;
@@ -21,10 +26,17 @@ export type Alert = {
   cpv_division: string; // 2 digits
   cpv_group: string | null; // 3 digits
   cpv_label: string; // plain label of the division
-  window: { from: string; to: string }; // predicted publication window (months)
-  probability: number; // = sum of score_terms[].weight, capped at 0.95; chance of a call in a given month of the window
-  score_terms: ScoreTerm[];
-  rules: RuleKey[];
+  window: { from: string; to: string }; // the 3 months around peak_month
+  probability: number; // model: chance of a call in peak_month (= p_month[peak_month])
+  /** Model output (method "model"). Absent only in the rule-based fallback build. */
+  tier?: Tier; // likely: probability >= 0.5, watch: >= 0.2
+  peak_month?: string; // "YYYY-MM", month with the highest chance
+  p_month?: Record<string, number>; // chance of at least one call in each of the next 9 months
+  p_window_3m?: number; // chance of at least one call in `window` (separate 3-month model)
+  reasons?: Reason[]; // top 3 reasons, biggest first
+  evidence_refs?: string[]; // notice refs behind the reasons
+  score_terms: ScoreTerm[]; // rule-based fallback only (empty for the model)
+  rules: RuleKey[]; // old rules that also fire in the window: evidence only, not part of the model score
   value: number | null;
   currency: string | null;
   last_award_bids: number | null; // bids on the buyer's last award in this division, if published
@@ -49,6 +61,7 @@ export type Stop = {
 };
 
 export type AlertsFile = {
+  method?: "model";
   generated_from: string;
   window_start: string;
   horizon_end: string;
@@ -60,8 +73,9 @@ export type AlertsFile = {
 export type CaseTender = { date: string; title: string | null; notice_ref: string; url: string | null; value: number | null; currency: string | null };
 
 export type Case = {
-  id: string; // H01.. hits, M01.. misses
+  id: string; // H01.. hits, F01.. false alarms, M01.. misses
   outcome: "hit" | "false_alarm" | "missed";
+  reasons?: Reason[]; // model: top reasons at the cut-off
   buyer: string;
   buyer_slug: string;
   country: string;
@@ -140,7 +154,21 @@ export type MetaFile = {
   documents_rule: string;
   caveats: string[];
   counts: { alerts: number; stops: number; cases: number; buyers: number };
+  /** The forecasting model (predict.py): per-lead coefficients so any score can be recomputed by hand. */
+  model?: {
+    method: string;
+    features: { key: string; label: string }[];
+    leads: Record<string, ModelParams>; // "0".."8": months from the cut-off to the target month
+    window_models_3m: Record<string, ModelParams>;
+    production_cutoff: string;
+    tiers: Record<string, number>;
+    tier_pairs: Record<string, number>;
+    market_note: string;
+  };
+  sources?: Record<string, unknown>;
 };
+
+export type ModelParams = { mu: number[]; sd: number[]; coef: number[]; intercept: number; n_train: number; base_rate: number; cutoffs: string[] };
 
 /**
  * EU Recovery and Resilience Facility progress per member state (web/pipeline/export_rrf.py,
@@ -182,4 +210,44 @@ export type RrfFile = {
     rest_monthly: RrfGroupMonth[];
   };
   countries: RrfCountry[]; // sorted: furthest behind first
+};
+
+/**
+ * EU money cycle: EU-funded share of all TED calls per quarter and member state, 2019 -> now
+ * (web/pipeline/export_money.py; TED CSV bulk files to 2023-Q3, TED search API from 2024). Shares are 0..1.
+ */
+export type EuCycleQuarter = { q: string; eu: number; all: number; share: number | null; src: "legacy" | "eforms"; partial?: true };
+export type EuEffect = { label: string; ratio: number; lo: number; hi: number; n: number; eu_before: number; eu_after: number; codes?: string[] };
+export type EuCycleFile = {
+  _definition: string;
+  source: { name: string; url: string; api: string };
+  as_of: string;
+  partial_quarter: { q: string; days: string; same_days_prior_year: { q: string; eu: number; all: number; share: number } };
+  countries: Record<string, EuCycleQuarter[]>;
+  eu_total: EuCycleQuarter[];
+  events: { date: string; label: string }[];
+  effects: {
+    _definition: string;
+    ramp_2025_vs_2024: EuEffect;
+    ramp_cohesion_countries: EuEffect;
+    cliff_octnov_2026_vs_2025: EuEffect;
+    cliff_q23_2026_vs_2025: EuEffect;
+    cliff_rrf_heavy: EuEffect;
+    closure_2014_20: EuEffect;
+    groups: { _definition: string; cohesion_dominated: string[]; rrf_heavy: string[] };
+  };
+  quirks: string[];
+};
+/** EU-funded vs other lots, percentage points within comparable cells (export_money.py, TED award notices 2019-2023). */
+export type EuPp = { pp: number; lo: number; hi: number; base: number; eu_lots: number; cells: number };
+export type EuProfileFile = {
+  _definition: string;
+  source: { name: string; url: string };
+  period: string;
+  as_of: string;
+  effects: { _definition: string } & Record<"all" | "works" | "supplies" | "services", { single_bid: EuPp; fail: EuPp }>;
+  cell_columns: string[];
+  /** [cc, dv, toc, eu_lots, other_lots, single_bid_eu, single_bid_other, fail_eu, fail_other] */
+  cells: [string, string, string, number, number, number | null, number | null, number | null, number | null][];
+  caveats: string[];
 };

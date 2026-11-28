@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { RuleIcon, RuleTag } from "@/components/shared/Rule";
 import { eur } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/hooks";
-import { ASSUMPTIONS, BID_COST, countryName, fmtDate, fmtMoney, fmtWindow, MARGIN, RULE_NAME, sourceName, type Scored } from "@/lib/real";
+import { ASSUMPTIONS, BID_COST, countryName, fmtDate, fmtMoney, fmtMonth, fmtWindow, MARGIN, monthChances, RULE_NAME, sourceName, type Scored } from "@/lib/real";
+import { TierTag } from "./Rows";
 
 const pc = (v: number) => `${Math.round(v * 100)}%`;
 const pc1 = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -28,6 +29,51 @@ function ScoreTerms({ a }: { a: Scored }) {
       </div>
       <p className="t-meta mt-1 text-ink-2">Over {a.months} month{a.months > 1 ? "s" : ""} → <span className="text-ink">{pc(a.pWindow)} chance</span> of a call in the window</p>
     </div>
+  );
+}
+
+const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** Chance per month for the next 9 months; the window is shaded, the peak month is labelled. */
+function MonthChances({ a }: { a: Scored }) {
+  const ms = monthChances(a);
+  const inWin = (ym: string) => ym >= a.window.from && ym <= a.window.to;
+  return (
+    <div>
+      <div role="img" aria-label={`Chance per month: ${ms.map(([m, p]) => `${fmtMonth(m)} ${pc(p)}`).join(", ")}`} className="grid h-[112px] items-end gap-1" style={{ gridTemplateColumns: `repeat(${ms.length}, minmax(0, 1fr))` }}>
+        {ms.map(([m, p]) => {
+          const peak = m === a.peak_month;
+          return (
+            <div key={m} aria-hidden="true" className={`flex h-full flex-col items-center justify-end gap-1 ${inWin(m) ? "bg-flow-wash" : ""}`}>
+              <span className={`mono text-[11px] ${peak ? "font-medium text-flow" : "text-ink-2"}`}>{Math.round(p * 100)}</span>
+              <span className={`block w-[62%] ${peak ? "bg-flow-bright" : "bg-ink"}`} style={{ height: `${Math.max(2, p * 72)}px` }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 grid gap-1 border-t border-ink pt-1" style={{ gridTemplateColumns: `repeat(${ms.length}, minmax(0, 1fr))` }} aria-hidden="true">
+        {ms.map(([m]) => <span key={m} className={`mono text-center text-[10.5px] tracking-[1px] ${m === a.peak_month ? "text-flow" : "text-ink-2"}`}>{MON3[Number(m.slice(5)) - 1]}</span>)}
+      </div>
+      <p className="t-meta mt-2 text-ink-2">% chance of a call in each month · shaded = window · <span className="text-ink">{pc(a.pWindow)} chance</span> of at least one call in {fmtWindow(a.window)}</p>
+    </div>
+  );
+}
+
+/** Why: the model's top reasons, biggest first, each with its contribution to the score. */
+function Reasons({ a }: { a: Scored }) {
+  const rs = a.reasons ?? [];
+  const max = Math.max(0.01, ...rs.map((r) => r.weight));
+  if (!rs.length) return <p className="t-body text-ink-2">No single reason stands out: the score comes from the buyer&apos;s overall activity.</p>;
+  return (
+    <ol className="flex flex-col">
+      {rs.map((r, i) => (
+        <li key={i} className="grid grid-cols-[18px_1fr_72px] items-start gap-3 border-b border-line py-2.5">
+          <span className="mono pt-0.5 text-[12px] text-ink-2">{i + 1}</span>
+          <span className="text-[14px] leading-snug [overflow-wrap:anywhere]">{r.text}</span>
+          <span className="relative mt-1.5 h-2.5" title={`Adds ${r.weight.toFixed(2)} to the score (log-odds)`}><span className="absolute inset-y-0 left-0 block bg-ghost" style={{ width: `${(r.weight / max) * 100}%`, minWidth: 2 }} /></span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -134,6 +180,7 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Scored | null
           <div key={a.id} className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto overscroll-contain p-6 md:p-8">
             <div className="flex items-start justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
+                {a.tier && <TierTag t={a.tier} />}
                 {a.rules.map((k) => <RuleTag key={k} k={k} />)}
               </div>
               <button ref={closeBtn} type="button" onClick={onClose} className="tap t-label -mt-1 h-8 border border-ink px-3 hover:bg-wash">Close</button>
@@ -142,15 +189,29 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Scored | null
               <h2 className="t-display-sm text-[clamp(26px,2.4vw,36px)] [overflow-wrap:anywhere]">{a.buyer}</h2>
               <p className="t-body mt-2 text-ink-2">{a.cpv_label} · {countryName(a.country)}</p>
               <dl className="mt-5 grid grid-cols-[1.35fr_1.25fr_1fr] border-y border-line">
-                <div className="py-3 pr-3"><dt className="t-meta text-ink-2">Expected</dt><dd className="mono mt-1 text-[13px] whitespace-nowrap">{fmtWindow(a.window)}</dd></div>
+                <div className="py-3 pr-3"><dt className="t-meta text-ink-2">Expected</dt><dd className="mono mt-1 text-[13px] whitespace-nowrap">{fmtWindow(a.window)}{a.peak_month && <span className="block text-ink-2">peak {fmtMonth(a.peak_month)} · {pc(a.probability)}</span>}</dd></div>
                 <div className="border-l border-line py-3 pl-3"><dt className="t-meta text-ink-2">Value</dt><dd className="mono mt-1 text-[13px]">{fmtMoney(a.value, a.currency)}{a.converted && a.valueEur !== null && <span className="block text-ink-2">≈ {eur(a.valueEur)}</span>}</dd></div>
                 <div className="border-l border-line py-3 pl-3"><dt className="t-meta text-ink-2">Last award</dt><dd className="mono mt-1 text-[13px]">{a.last_award_bids !== null ? `${a.last_award_bids} bid${a.last_award_bids > 1 ? "s" : ""}` : "bids not published"}</dd></div>
               </dl>
             </div>
-            <section aria-label="Why">
-              <p className="t-meta mb-3 text-ink-2">Why · each reason adds its measured hit rate</p>
-              <ScoreTerms a={a} />
-            </section>
+            {a.p_month ? (
+              <>
+                <section aria-label="Chance per month">
+                  <p className="t-meta mb-3 text-ink-2">When · chance of a call, month by month</p>
+                  <MonthChances a={a} />
+                </section>
+                <section aria-label="Why">
+                  <p className="t-meta mb-1 text-ink-2">Why · biggest reasons behind the score</p>
+                  <Reasons a={a} />
+                  {a.rules.length > 0 && <p className="t-meta mt-2 text-mute normal-case tracking-normal">Old rules that also fire here: {a.rules.map((k) => RULE_NAME[k]).join(", ")}.</p>}
+                </section>
+              </>
+            ) : (
+              <section aria-label="Why">
+                <p className="t-meta mb-3 text-ink-2">Why · each reason adds its measured hit rate</p>
+                <ScoreTerms a={a} />
+              </section>
+            )}
             <section aria-label="Evidence" className="border-t border-line pt-6">
               <p className="t-meta text-ink-2">Evidence · public notices, all before today</p>
               <ol className="mt-2">

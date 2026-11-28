@@ -2,7 +2,7 @@
  * Helpers for the REAL data (src/data/real): labels, dates, money, and the expected-€ model.
  * Every assumption of the expected-€ model lives in ASSUMPTIONS, in plain words, and is shown in the drawer.
  */
-import { REAL_ALERTS, REAL_META, type Alert, type RuleKey } from "@/data/real";
+import { REAL_ALERTS, REAL_META, type Alert, type RuleKey, type Tier } from "@/data/real";
 import { eur } from "@/lib/motion";
 
 /* ---------------- rules ---------------- */
@@ -54,6 +54,15 @@ export function fmtWindowShort(w: { from: string; to: string }) {
 }
 export const windowMonths = (w: { from: string; to: string }) => monthsBetween(w.from, w.to) + 1;
 
+/* ---------------- model tiers ---------------- */
+export const TIER_LABEL: Record<Tier, string> = { likely: "Likely", watch: "Watch" };
+export const TIER_TIP: Record<Tier, string> = {
+  likely: "Chance of 50% or more in the peak month. In the walk-forward test about two in three such flags came true.",
+  watch: "Chance of 20–50% in the peak month. Worth watching; fewer of these come true.",
+};
+/** Months of p_month in order, as [ym, p]. */
+export const monthChances = (a: Alert): [string, number][] => Object.entries(a.p_month ?? {}).sort(([x], [y]) => x.localeCompare(y));
+
 /* ---------------- money ---------------- */
 /**
  * Rough rates (units per €1), only to rank alerts in one currency. Not live rates.
@@ -79,7 +88,7 @@ export const VALUE_CAP = 50_000_000;
 
 /** The whole model in plain words. Shown once, in the drawer. */
 export const ASSUMPTIONS: string[] = [
-  "Chance in window: the monthly chance, repeated for each month of the window (we treat months as independent, which is generous).",
+  "Chance in window: the model's chance of at least one call in the 3-month window, measured on past months (not a product of monthly chances).",
   `Win chance: you are one more bidder with even odds, so 1 ÷ (last award's bids + 1). Bids not published: we use ${TYPICAL_BIDS}, the typical count.`,
   `Value: the last value the buyer published for this kind of purchase, counted up to ${eur(VALUE_CAP, 0)}. Bigger figures are usually multi-year ceilings.`,
   "Other currencies: converted at rough rates, only to rank.",
@@ -102,7 +111,7 @@ export type Scored = Alert & {
 
 export function score(a: Alert): Scored {
   const months = windowMonths(a.window);
-  const pWindow = 1 - (1 - a.probability) ** months;
+  const pWindow = a.p_window_3m ?? 1 - (1 - a.probability) ** months;
   const bidsKnown = a.last_award_bids !== null;
   const bidsUsed = a.last_award_bids ?? TYPICAL_BIDS;
   const pWin = 1 / (bidsUsed + 1);
