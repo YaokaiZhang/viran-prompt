@@ -128,7 +128,7 @@ export function Story() {
         legend={<><L k="green">€ you can expect to win</L><L k="stop">Expected loss: the money is gone</L></>}
         visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
       <Chapter id="ch-8" index={8} kicker="Proof" title={"Tested on\nthe past."}
-        sentence="We replay the past a month at a time. Drawdown only sees data up to a cut-off, its forecasts are checked against what really happened, and it learns from its misses before the next month."
+        sentence="Drawdown is self-improving. We replay the past a month at a time: it only sees data up to a cut-off, its forecasts are checked against what really happened, and it learns from its misses before the next month."
         note="Results not in yet"
         legend={<><L k="black">Data Drawdown has seen</L><L k="green">Month being scored</L><span>Hatched = hidden / not measured yet</span></>}
         visual={(c) => <ProofLoop clock={c} />} />
