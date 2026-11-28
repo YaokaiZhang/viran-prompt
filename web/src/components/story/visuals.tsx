@@ -1,6 +1,7 @@
 "use client";
 import { Stage, T, Halo, C, usePhone } from "./Stage";
 import { Sheet } from "@/components/shared/Sheet";
+import { Jar } from "@/components/shared/Vessel";
 import { seg, sm, lerp, easeInOut, easeOut, easeDrain } from "@/lib/motion";
 import { rungs, isFilled, profile, LIP } from "@/lib/vessel";
 import { BOOK_ROWS, BOOK_SHUFFLE, CASCADE, CLIFF_AGG, CLIFF_STOPS, type SignalKey } from "@/data/sim";
@@ -8,26 +9,15 @@ import { FACTS } from "@/data/facts";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** A pot drawn with the shared profile: rungs, end dots, lip. */
-function Pot({ cx, top, bottom, halfW, n = 24, level, near = false, draw = 1, flowNear = false }: {
+/** The money pot (2D jar of coins) placed in the rung-pot's old box. */
+function Pot({ cx, top, bottom, halfW, level, near = false, draw = 1, flowNear = false }: {
   cx: number; top: number; bottom: number; halfW: number; n?: number; level: number; near?: boolean; draw?: number; flowNear?: boolean;
 }) {
-  const rs = rungs(n, top, bottom, halfW);
+  const h = bottom - top + 24;
+  const w = Math.min(halfW * 2, h * 0.75);
   return (
-    <g>
-      <line x1={cx - LIP * halfW} x2={cx + LIP * halfW} y1={top - 7} y2={top - 7} stroke={C.ink} strokeWidth={1} opacity={draw} />
-      {rs.map((r) => {
-        const f = isFilled(r.t, level);
-        const isNear = (near || flowNear) && f && Math.abs(1 - r.t - level) < 0.09;
-        const k = sm(seg(draw, (r.i / n) * 0.5, (r.i / n) * 0.5 + 0.5));
-        const hw = r.r * k;
-        return (
-          <g key={r.i}>
-            <line x1={r2(cx - hw)} x2={r2(cx + hw)} y1={r2(r.y)} y2={r2(r.y)} stroke={isNear ? C.flowB : f ? C.ink : C.line} strokeWidth={1} />
-            {k > 0.95 && <><circle cx={r2(cx - hw)} cy={r2(r.y)} r={1.7} fill={f ? C.ink : C.ghost} /><circle cx={r2(cx + hw)} cy={r2(r.y)} r={1.7} fill={f ? C.ink : C.ghost} /></>}
-          </g>
-        );
-      })}
+    <g opacity={draw}>
+      <Jar fill={level} state={near || flowNear ? "drawing" : level <= 0.001 ? "empty" : "healthy"} width={160} height={220} box={{ x: cx - w / 2, y: top - 16, w, h }} />
     </g>
   );
 }

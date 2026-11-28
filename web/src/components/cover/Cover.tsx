@@ -1,7 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { VesselCanvas, type Phase } from "./VesselCanvas";
-import { useReducedMotion } from "@/lib/hooks";
+import dynamic from "next/dynamic";
+import { useMedia, useReducedMotion } from "@/lib/hooks";
+import { Jar } from "@/components/shared/Vessel";
+import type { CoverPhase as Phase } from "@/components/three/CoverScene";
+
+const CoverScene = dynamic(() => import("@/components/three/CoverScene"), { ssr: false });
 import { FACTS } from "@/data/facts";
 
 const KEY = "drawdown:entered";
@@ -18,6 +22,19 @@ export function Cover() {
   const [skipped, setSkipped] = useState(false);
   const [phase, setPhase] = useState<Phase>("DRAINING");
   const [fast, setFast] = useState(false);
+  const phone = useMedia("(max-width: 767px)", false);
+  const [gl, setGl] = useState<boolean | null>(null);
+  const labels = {
+    deadline: useRef<HTMLDivElement>(null),
+    balance: useRef<HTMLDivElement>(null),
+    balanceText: useRef<HTMLSpanElement>(null),
+    burn: useRef<HTMLDivElement>(null),
+    tender: useRef<HTMLDivElement>(null),
+  };
+  useEffect(() => {
+    import("@/components/three/core").then((m) => setGl(m.hasWebGL())).catch(() => setGl(false));
+  }, []);
+  const three = gl === true && !reduced;
 
   useEffect(() => {
     if (document.documentElement.dataset.entered !== undefined) setSkipped(true);
@@ -88,13 +105,19 @@ export function Cover() {
       aria-label="Drawdown"
       className="cover fixed inset-0 z-50 touch-none overflow-hidden bg-paper"
     >
-      <VesselCanvas
-        active={!gone}
-        fast={fast}
-        reduced={reduced}
-        onPhase={setPhase}
-        className="absolute inset-x-0 top-[44%] h-[40%] w-full md:left-[30%] md:top-[6%] md:h-[78%] md:w-[66%]"
-      />
+      {three ? (
+        <div className="cover-fade absolute inset-0" style={{ ["--d" as string]: "200ms" }}>
+          <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} />
+          <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Deadline {FACTS.rrf.targetsDue}</span></div>
+          <div ref={labels.balance} className="pin" data-side={phone ? "right" : "left"} data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Balance €71.4M</span></div>
+          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Burn €2.1M / wk</span></div>
+          <div ref={labels.tender} className="pin" data-side={phone ? "up" : "right"} data-tone="flow"><i /><b /><span className="t-meta">Tender ~ +6 mo</span></div>
+        </div>
+      ) : gl === false || reduced ? (
+        <div className="absolute inset-x-0 top-[50%] mx-auto w-[44vw] max-w-[220px] md:top-[18%] md:left-[52%] md:mx-0 md:w-[22vw] md:max-w-[340px]">
+          <Jar fill={0.62} state="drawing" width={200} height={270} label="A glass jar of coins, about two thirds full" />
+        </div>
+      ) : null}
 
       {/* corner meta */}
       <p className="t-meta absolute top-4 left-4 md:top-12 md:left-12">Drawdown // PromptHack 05</p>

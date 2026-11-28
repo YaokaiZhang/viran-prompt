@@ -127,3 +127,31 @@ export function useMounted() {
   useEffect(() => { const id = requestAnimationFrame(() => setM(true)); return () => cancelAnimationFrame(id); }, []);
   return m;
 }
+
+/* ---------- WebGL support (cached) ---------- */
+let GL: boolean | null = null;
+function probeGL() {
+  if (GL !== null) return GL;
+  try {
+    const c = document.createElement("canvas");
+    GL = !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch { GL = false; }
+  return GL;
+}
+/** null during SSR / first paint, then whether WebGL is available. */
+export function useWebGL() {
+  return useSyncExternalStore(() => () => {}, () => probeGL(), () => null);
+}
+
+/** Seconds since `t0` while `active` (re-renders every frame), frozen otherwise. */
+export function useLoopClock(active: boolean, t0: number, still = 0) {
+  const [t, setT] = useState(still);
+  useEffect(() => {
+    if (!active) return;
+    let id = 0;
+    const tick = () => { setT((performance.now() - t0) / 1000); id = requestAnimationFrame(tick); };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [active, t0]);
+  return active ? t : still;
+}

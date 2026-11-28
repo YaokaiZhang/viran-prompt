@@ -1,8 +1,14 @@
 "use client";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
-import { Opening, CliffBars, LoanToTenders, CapGauge, ElectionOrder, CopyCascade, BookSort, SealAndScore } from "./visuals";
+import { Opening, CliffBars, LoanToTenders, CapGauge, CopyCascade, BookSort } from "./visuals";
+import { ElectionClock, ProofLoop, Timed } from "./visuals2";
+import { Visual3D } from "./Visual3D";
 import { FACTS } from "@/data/facts";
+import { useReducedMotion, useWebGL } from "@/lib/hooks";
+
+const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
 
 const LINKS = [
   { href: "/app", title: "Bid book", meta: "Ranked alerts" },
@@ -11,49 +17,68 @@ const LINKS = [
   { href: "/proof", title: "Proof", meta: "Scorecard" },
 ];
 
-/** The scroll story: an opening, one chapter per signal (6), then proof + the way in. */
+/** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story({ hash, frozen }: { hash: string; frozen: string }) {
+  const gl = useWebGL();
+  const reduced = useReducedMotion();
   return (
     <>
+      {gl && !reduced && <StoryCanvas />}
       <ProgressRail count={8} />
-      <Chapter id="ch-1" index={1} gate kicker="The problem → the shift" title={"Too late.\nWatch the money."}
+      <Chapter id="ch-1" index={1} gate three kicker="The problem → the shift" title={"Too late.\nWatch the money."}
         sentence="Suppliers meet a tender the day it is published. The money behind it started moving months earlier."
-        steps={["Spec written by others", "35 days to answer", "Watch the pot", "Arrive months early"]}
-        visual={(p) => <Opening p={p} />} />
-      <Chapter id="ch-2" index={2} kicker="Signal 1 · EU-money cliff" title={"Surge,\nthen cliff."}
+        note="Simulated pot"
+        visual={(c) => (
+          <Visual3D scene="opening" {...c} label="A pot of money drains into tender sheets months before the notice is published; suppliers usually arrive on publication day."
+            pins={[{ text: "Money moves · −9 mo", tone: "flow", side: "down" }, { text: "Published · 35 days left", side: "up" }]}
+            fallback={<Timed clock={c} dur={8} render={(p) => <Opening p={p} />} />} />
+        )} />
+      <Chapter id="ch-2" index={2} three kicker="Signal 1 · EU-money cliff" title={"Surge,\nthen cliff."}
         sentence={`EU recovery targets were due ${FACTS.rrf.targetsDue}, payments by ${FACTS.rrf.paymentsDue}: late spenders rush, then stop.`}
-        note="Illustrative volumes"
-        visual={(p) => <CliffBars p={p} />} />
-      <Chapter id="ch-3" index={3} kicker="Signal 2 · Follow the loans" title={"Loan signed.\nTenders follow."}
+        note="Simulated volumes"
+        visual={(c) => (
+          <Visual3D scene="cliff" {...c} label="Coin stacks per country and month grow toward August 2026, stay high to 31 December, then drop to red hatched zero."
+            pins={[{ text: "31 Aug · targets", side: "down" }, { text: "31 Dec · the cliff", tone: "stop", side: "up" }]}
+            fallback={<Timed clock={c} dur={7} render={(p) => <CliffBars p={p} />} />} />
+        )} />
+      <Chapter id="ch-3" index={3} three kicker="Signal 2 · Follow the loans" title={"Loan signed.\nTenders follow."}
         sentence="The EIB publishes public projects before it lends; a signed loan means tenders 6-24 months later."
-        steps={["Project published", "Loan signed", "Pot opens", "Tenders: 6-24 months"]}
         link={{ href: "/ledger/tallinn", label: "Tallinn case file ↗" }}
-        note="Real loan"
-        visual={(p) => <LoanToTenders p={p} />} />
-      <Chapter id="ch-4" index={4} kicker="Signal 3 · Contracts end early" title={"The cap runs\nout first."}
+        note="Real loan · illustrative timing"
+        visual={(c) => (
+          <Visual3D scene="loan" {...c} label="An EIB loan pours into Tallinn's pot; tenders emerge 6 to 24 months later."
+            pins={[{ text: <>EIB {FACTS.eib.project} · {FACTS.eib.amountLabel} · signed {FACTS.eib.signed}</>, side: "up" }, { text: "Tenders +6–24 mo", tone: "flow", side: "down" }, { text: "Tallinn", side: "left", phoneSide: "down", tone: "mute" }]}
+            fallback={<Timed clock={c} dur={8} render={(p) => <LoanToTenders p={p} />} />} />
+        )} />
+      <Chapter id="ch-4" index={4} three kicker="Signal 3 · Contracts end early" title={"The cap runs\nout first."}
         sentence={`Since the ${FACTS.c2320.case} ruling every framework states a cap; once spent, the contract is over, whatever the date.`}
-        steps={["Cap stated", "Spend tracked", "Gauge hits 100%", "Re-tender, early"]}
         note="Simulated contract"
-        visual={(p) => <CapGauge p={p} />} />
+        visual={(c) => (
+          <Visual3D scene="cap" {...c} label="A framework's pot of money empties at month 15 of a 24-month calendar: the re-tender comes 9 months early."
+            pins={[{ text: "⊘ Cap 100% used", tone: "stop", side: "left" }, { text: "Calendar end", side: "up" }, { text: "Re-tender · 9 mo early", tone: "flow", side: "up" }]}
+            fallback={<Timed clock={c} dur={8} render={(p) => <CapGauge p={p} />} />} />
+        )} />
       <Chapter id="ch-5" index={5} kicker="Signal 4 · Election clock" title={"New council,\nnew list."}
         sentence={`After the French municipal elections of ${FACTS.frenchElections.rounds}, new councils buy in a set order.`}
-        visual={(p) => <ElectionOrder p={p} />} />
-      <Chapter id="ch-6" index={6} kicker="Signal 5 · Buyers copy buyers" title={"Neighbours\nbuy next."}
+        visual={(c) => <ElectionClock clock={c} />} />
+      <Chapter id="ch-6" index={6} three kicker="Signal 5 · Buyers copy buyers" title={"Neighbours\nbuy next."}
         sentence="When one town buys something new and it works, neighbours follow within 6-18 months. No purchase history needed."
-        steps={["First buyer", "It works", "Spec travels", "Neighbours tender"]}
         note="Simulated towns"
-        visual={(p) => <CopyCascade p={p} />} />
+        visual={(c) => (
+          <Visual3D scene="cascade" {...c} label="A purchase spreads from a first town to its neighbours, wave by wave, each town publishing a similar tender."
+            pins={[{ text: "First buyer", side: "down" }, { text: "+6 mo", tone: "flow", side: "up" }, { text: "+18 mo", tone: "flow", side: "up" }]}
+            fallback={<Timed clock={c} dur={7} render={(p) => <CopyCascade p={p} />} />} />
+        )} />
       <Chapter id="ch-7" index={7} kicker="Signal 6 · The bid book" title={"Ranked by what\nit's worth."}
         sentence="Each alert is scored as expected value, and some say: don't bid here."
         note="Simulated alerts"
-        visual={(p) => <BookSort p={p} />} />
+        visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
       <Chapter id="ch-8" index={8} kicker="Proof" title={"Frozen before\nit happened."}
         sentence={'Forecasts are hashed before outcomes, then scored against a "same as last time" baseline.'}
-        steps={["Forecast frozen", "Hash published", "Outcomes arrive", "Scored honestly"]}
         note="Mock forecast"
-        visual={(p) => <SealAndScore p={p} hash={hash} frozen={frozen} />} />
+        visual={(c) => <ProofLoop clock={c} hash={hash} frozen={frozen} />} />
 
-      <section id="enter" aria-labelledby="enter-title">
+      <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
         <h2 id="enter-title" className="sr-only">Enter the product</h2>
         <ul>
           {LINKS.map((l) => (

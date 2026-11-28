@@ -139,3 +139,24 @@ html:not([data-lifted]) .reveal[data-gate] .reveal-rise { transform: translateY(
   .now-pulse, .dot-drop, .seal-spin, .drip, .jolt, .row-entering { animation: none !important; }
   .row-leaving { animation-duration: 1ms !important; }
 }
+
+/* ---------- 3D label pins (positioned by the scene each frame) ---------- */
+.pin { position: absolute; left: -999px; top: 0; display: flex; align-items: center; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 420ms var(--ease-out); transform: translate(-3px, -50%); color: var(--color-ink); z-index: 2; }
+.pin > i { display: block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; box-shadow: 0 0 0 3px #fff; }
+.pin > b { display: block; width: 36px; height: 1px; background: currentColor; flex: none; opacity: 0.7; }
+.pin > span { padding: 3px 6px; background: rgba(255,255,255,0.86); color: var(--color-ink); }
+.pin[data-side="left"] { flex-direction: row-reverse; transform: translate(calc(-100% + 3px), -50%); }
+.pin[data-side="up"] { flex-direction: column-reverse; transform: translate(-50%, calc(-100% + 3px)); }
+.pin[data-side="up"] > b { width: 1px; height: 28px; }
+.pin[data-side="down"] { flex-direction: column; transform: translate(-50%, -3px); }
+.pin[data-side="down"] > b { width: 1px; height: 28px; }
+.pin[data-tone="flow"] { color: var(--color-flow); }
+.pin[data-tone="flow"] > span { color: var(--color-flow); font-weight: 500; }
+.pin[data-tone="stop"] { color: var(--color-stop); }
+.pin[data-tone="stop"] > span { color: var(--color-stop); font-weight: 500; }
+.pin[data-tone="mute"] { color: var(--color-ink-2); }
+@media (max-width: 767px) { .pin > b { width: 20px; } .pin[data-side="up"] > b, .pin[data-side="down"] > b { height: 18px; } }
+
+@keyframes coin-rise { 0% { transform: translateY(14px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-18px); opacity: 0; } }
+.coin-rise { animation: coin-rise 1.6s var(--ease-out) 2 both; }
+@media (prefers-reduced-motion: reduce) { .coin-rise { animation: none !important; opacity: 0; } }
