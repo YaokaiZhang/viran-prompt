@@ -31,26 +31,25 @@ function EventChart() {
   const max = Math.ceil(peak / 5) * 5;
   const ticks = Array.from({ length: max / 5 + 1 }, (_, i) => i * 5);
   const step = (w - padL - padR) / PTS.length;
-  const bw = Math.max(3, step * 0.5);
-  const pw = Math.max(2, step * 0.2);
+  const bw = Math.max(3, step * 0.62);
   const xs = (i: number) => padL + i * step;
   const cx = (i: number) => xs(i) + step / 2;
   const y = (v: number) => base - (Math.min(v, max) / max) * (base - top);
   const i0 = PTS.findIndex((p) => p.k === 0);
   const iLo = PTS.findIndex((p) => p.k === LO), iHi = PTS.findIndex((p) => p.k === HI);
   const iPk = PTS.findIndex((p) => share(p.real) === peak);
-  const iPl = PTS.findIndex((p) => p.k === 11);
-  const gx = (i: number) => cx(i) - bw / 2 + bw + 1; // placebo bar sits right beside the green bar
-  const lblY = y(share(PTS[iPl].real) + 2.2);
+  const plMax = Math.max(...PTS.map((p) => share(p.placebo)));
+  /** Placebo as one step line across the full window, at its true height. */
+  const plPath = PTS.map((p, i) => `${i ? "L" : "M"}${xs(i)},${y(share(p.placebo))} L${xs(i + 1)},${y(share(p.placebo))}`).join(" ");
+  const tailTop = Math.max(...PTS.filter((p) => p.k >= 13).map((p) => share(p.real)));
   const [hov, setHov] = useState<number | null>(null);
   const hp = hov !== null ? PTS[hov] : null;
-  const shift = (bw + pw + 1) / 2; // centre the bar pair on the month
   return (
     <div ref={ref} className="relative w-full" onMouseLeave={() => setHov(null)}>
       <svg width={w} height={Hh} viewBox={`0 0 ${w} ${Hh}`} role="img"
         aria-label={`Share of grant projects with a matching tender per month, from 12 months before to 24 months after the award. Same gmina peaks at ${peak.toFixed(1)}% in month +${H.peak_month}; the neighbouring gmina stays below half a percent.`}>
         <rect x={xs(iLo)} y={top} width={xs(iHi + 1) - xs(iLo)} height={base - top} fill="#E6F6EE" />
-        <text x={xs(iLo) + 4} y={top - 10} fontFamily="var(--font-mono)" fontSize="13" letterSpacing="0.5" fill="#0B6E45">Half of tenders: +{LO}–{HI} mo</text>
+        <text x={xs(iLo) + 4} y={top - 10} fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0E8A57">HALF OF TENDERS: +{LO}–{HI} MO</text>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#0A0A0A" : "#E4E4E4"} strokeWidth={t === 0 ? 1.5 : 1} />
@@ -59,24 +58,20 @@ function EventChart() {
         ))}
         {hov !== null && <rect x={xs(hov)} y={top} width={step} height={base - top} fill="#0A0A0A" opacity={0.05} />}
         {PTS.map((p, i) => (
-          <g key={p.k} transform={`translate(${-shift + bw / 2},0)`}>
-            <rect x={cx(i) - bw / 2} y={y(share(p.real))} width={bw} height={base - y(share(p.real))} fill="#0E8A57" />
-            <rect x={gx(i)} y={y(share(p.placebo))} width={pw} height={base - y(share(p.placebo))} fill="#3A3A3A" />
-          </g>
+          <rect key={p.k} x={cx(i) - bw / 2} y={y(share(p.real))} width={bw} height={base - y(share(p.real))} fill="#0E8A57" />
         ))}
         {PTS.map((p, i) => p.k % 6 === 0 && (
           <text key={`t${p.k}`} x={cx(i)} y={base + 22} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="13" fill={p.k === 0 ? "#0A0A0A" : "#3A3A3A"}>{p.k > 0 ? `+${p.k}` : p.k}</text>
         ))}
         <line x1={cx(i0)} x2={cx(i0)} y1={top - 26} y2={base} stroke="#0A0A0A" strokeWidth={1.5} />
         <text x={cx(i0) - 8} y={top - 14} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0A0A0A">GRANT AWARDED</text>
-        <text x={cx(iPk) + shift + 8} y={y(peak) + 12} textAnchor="start" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0E8A57">SAME GMINA</text>
-        {(() => { const lx = gx(iPl) - shift + bw / 2 + pw / 2; return (
-          <g>
-            <line x1={lx} x2={lx} y1={y(share(PTS[iPl].placebo)) - 3} y2={lblY + 6} stroke="#3A3A3A" strokeWidth={1} />
-            <text x={lx + 6} y={lblY} fontFamily="var(--font-mono)" fontSize="13" fontWeight="500" fill="#3A3A3A">Neighbouring gmina: {pct(H.placebo_12m)}</text>
-          </g>
-        ); })()}
-        <text x={w - padR} y={base + 46} textAnchor="end" fontFamily="var(--font-mono)" fontSize="13" fill="#3A3A3A">Months from award →</text>
+        <text x={cx(iPk) + bw / 2 + 8} y={y(peak) + 12} textAnchor="start" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0E8A57">SAME GMINA</text>
+        <path d={plPath} fill="none" stroke="#3A3A3A" strokeWidth={2} />
+        <text x={w - padR} y={y(tailTop) - 28} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#3A3A3A">
+          <tspan x={w - padR}>NEIGHBOURING GMINA:</tspan>
+          <tspan x={w - padR} dy="16">FLAT, AT MOST {plMax.toFixed(1)}% A MONTH</tspan>
+        </text>
+        <text x={w - padR} y={base + 46} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#3A3A3A">MONTHS FROM AWARD →</text>
         {PTS.map((_, i) => <rect key={`h${i}`} x={xs(i)} y={0} width={step} height={Hh - 20} fill="transparent" onMouseEnter={() => setHov(i)} />)}
       </svg>
       {hp && (
@@ -113,7 +108,7 @@ export function GrantTender() {
           <div className="flex flex-col gap-6">
             <Fig fig={pct(H.within_12m)} label="Tendered within 12 months" />
             <Fig fig={`${H.median_lag_months} mo`} label="Typical wait" tone="ink" />
-            <Fig fig={pct(H.placebo_12m)} label="Same test, neighbouring gmina" tone="mute" />
+            <Fig fig={pct(H.placebo_12m)} label="Within 12 months, neighbouring gmina" tone="mute" />
           </div>
           <div className="min-w-0 overflow-hidden">
             <p className="t-meta mb-2 text-ink-2">Share of grant projects with a matching tender, by month</p>
