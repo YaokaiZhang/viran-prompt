@@ -74,7 +74,8 @@ def rule_runs(P, cutoffs):
     return runs
 
 
-PLAN_ARCH_FROM = pd.Timestamp("2024-09-01")  # plans fetched from 2024: earlier fits would see no plan rows
+PLAN_ARCH_FROM = pd.Timestamp("2024-09-01")
+PLAN_MIN_GAIN = 0.003  # AP gain for Polish pairs required in BOTH tests before plans enter the score  # plans fetched from 2024: earlier fits would see no plan rows
 
 
 def plan_backtest(rows, stats, live):
@@ -87,7 +88,7 @@ def plan_backtest(rows, stats, live):
     ok = True
     for k, r in res.items():
         pl, al = r["pl"], r["all"]
-        ok &= (pl["plans"]["ap"] or 0) > (pl["base"]["ap"] or 0) and (al["plans"]["ap"] or 0) >= (al["base"]["ap"] or 0) - 0.002
+        ok &= (pl["plans"]["ap"] or 0) >= (pl["base"]["ap"] or 0) + PLAN_MIN_GAIN and (al["plans"]["ap"] or 0) >= (al["base"]["ap"] or 0) - 0.002
     res["used_in_score"] = bool(ok)
     pr.MODEL_F = pr.FEATS + pr.PLAN_F if ok else list(pr.FEATS)
     print(f"  plan backtest ({time.time() - t:.0f}s): used in score = {ok}", flush=True)
@@ -95,6 +96,9 @@ def plan_backtest(rows, stats, live):
         if k in res:
             for sk in ("all", "pl", "pl_cold", "pl_no_call"):
                 print(f"    {k} {sk}: base {res[k][sk]['base']} | plans {res[k][sk]['plans']}", flush=True)
+                if "pl_only_base" in res[k][sk]:
+                    print(f"    {k} {sk} PL-only fit: base {res[k][sk]['pl_only_base']} | plans {res[k][sk]['pl_only_plans']}", flush=True)
+            print(f"    {k} rates: {res[k]['rates']}", flush=True)
     return res
 
 
@@ -102,8 +106,9 @@ def evaluate(P, label_end, row_cutoffs, tests, shadow_from, tag, budget_ok=True,
     t = time.time()
     rows, stats = pr.build_rows(P, row_cutoffs, label_end=label_end)
     print(f"  {tag}: {len(rows)} feature rows for {len(row_cutoffs)} cut-offs ({time.time() - t:.0f}s)", flush=True)
-    plan_res = plan_backtest(rows, stats, live) if P.get("plans") is not None else None
     runs = rule_runs(P, [c for c in row_cutoffs if c >= shadow_from])
+    # after the forked rule runs: fitting first (BLAS/OpenMP threads) can deadlock a later fork
+    plan_res = plan_backtest(rows, stats, live) if P.get("plans") is not None else None
     rows = pr.add_rule_columns(rows, runs)
     preds, models, tgt = pr.compare(rows, stats, tests, runs, tag=tag)
     return dict(rows=rows, stats=stats, runs=runs, preds=preds, models=models, tgt=tgt, plan_res=plan_res,
@@ -319,7 +324,9 @@ def _plan_source(res, plans):
     nb = plans["bkey"].nunique() if plans is not None else 0
     rate = (f" Of Polish pairs whose buyer has a plan, those in the plan published a call in the scored month {rt['rate_in_plan']:.1%} of the time vs "
             f"{rt['rate_not_in_plan']:.1%} for divisions not in it.") if rt["rate_in_plan"] is not None and rt["rate_not_in_plan"] is not None else ""
-    used = "Used in the score." if res["used_in_score"] else "Not used in the score: it does not raise AP for Polish pairs in both tests."
+    used = ("Used in the score." if res["used_in_score"] else
+            f"Not used in the score: the gain for Polish pairs is below {PLAN_MIN_GAIN} AP in at least one test. Shown in alerts as a "
+            "plain fact (the plan item and a link), not as a reason.")
     return [{"key": "pl_plans", "label": "Polish annual procurement plans (e-Zamowienia)",
              "verdict": "found" if res["used_in_score"] else "not found",
              "detail": (f"Plans (BZP plan postepowan) of {nb} of the dataset's Polish buyers, versions published before each cut-off only, "

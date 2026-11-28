@@ -85,7 +85,8 @@ def load_plans(path=None):
         "/tmp/claude-0/-home-user-viran-prompt/cb198116-8bec-5130-afbb-4f1607772e2c/scratchpad", "pl_cache", "plan_items.parquet"))
     if not os.path.exists(path):
         return None
-    it = pd.read_parquet(path)
+    it = pd.read_parquet(path, columns=["plan_no", "version", "pub_date", "year", "bkey", "match", "sect", "subject", "value_pln",
+                                        "month_from", "month_to", "update", "dv1"])
     it = it[it["bkey"].notna() & it["pub_date"].notna() & it["year"].notna() & it["dv1"].notna()].copy()
     it["year"] = it["year"].astype(int)
     it["pub_date"] = pd.to_datetime(it["pub_date"]).astype("datetime64[us]")
@@ -93,6 +94,9 @@ def load_plans(path=None):
     it = it[it["update"].fillna("") != "removed"]
     if os.environ.get("PL_DEPT", "0") != "1" and "match" in it.columns:  # plans of a buyer's units (LLM "department")
         it = it[it["match"].fillna("") != "llm_depa"]
+    it = it.drop(columns=["update", "match"])
+    for c in ("plan_no", "bkey", "sect", "dv1"):
+        it[c] = it[c].astype(object)
     return it.reset_index(drop=True)
 
 
