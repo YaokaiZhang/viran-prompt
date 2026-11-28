@@ -3,3 +3,4 @@ pandas>=2.2
 pyarrow>=16
 numpy>=1.26
 websocket-client>=1.6  # fetch_rrf.py only
+scikit-learn>=1.4
