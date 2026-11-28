@@ -5,6 +5,7 @@ import { seg, sm, lerp, easeInOut, easeOut } from "@/lib/motion";
 import { useLoopClock, useReducedMotion } from "@/lib/hooks";
 import type { Clock } from "./Chapter";
 import backtest from "@/data/backtest.json";
+import { FACTS } from "@/data/facts";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -103,64 +104,65 @@ export function ElectionClock({ clock }: { clock: Clock }) {
   );
 }
 
-/* ------------------------------------------------------------------ 08 · proof: lock, replay, score (empty until measured) */
-export function ProofLoop({ clock, hash, frozen }: { clock: Clock; hash: string; frozen: string }) {
+/* ------------------------------------------------------------------ 08 · proof: train before a cut-off, test on the months after (empty until measured) */
+const MONTHS = ["DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV"];
+const CUT = 6; // index of the first hidden month (Jun 2026)
+
+export function ProofLoop({ clock }: { clock: Clock }) {
   const ph = usePhone();
   const t = useT(clock, 12.4, 10.5);
   const fade = 1 - seg(t, 11.6, 12.3);
   const H = backtest.headline;
   const dd = H.drawdown_pct as number | null, bl = H.baseline_pct as number | null;
-  const n = backtest.forecasts_frozen;
   const G = ph
-    ? { sheet: { x: 16, y: 24, w: 120, h: 150 }, seal: { x: 290, y: 100, r: 70 }, hashY: 204, wait: { y: 250, x0: 16, x1: 384 }, slot: { x: 16, y: 290, w: 368, h: 250 } }
-    : { sheet: { x: 40, y: 40, w: 170, h: 214 }, seal: { x: 400, y: 150, r: 92 }, hashY: 292, wait: { y: 346, x0: 40, x1: 760 }, slot: { x: 40, y: 392, w: 720, h: 236 } };
-  const S = G.sheet, W = G.wait, L = G.slot;
-  const write = seg(t, 0.2, 1.6);
-  const chars = Math.floor(24 * seg(t, 0.9, 2.2));
-  const stamp = easeOut(seg(t, 2.2, 2.7));
-  const waitIn = sm(seg(t, 2.9, 3.3));
+    ? { x0: 16, x1: 384, bar: 92, bh: 26, arc: 214, slot: { x: 16, y: 262, w: 368, h: 270 } }
+    : { x0: 40, x1: 760, bar: 112, bh: 34, arc: 256, slot: { x: 40, y: 312, w: 720, h: 288 } };
+  const mw = (G.x1 - G.x0) / 12;
+  const xc = G.x0 + CUT * mw;
+  const L = G.slot;
+  const seen = easeOut(seg(t, 0.2, 1.4));
+  const cut = easeOut(seg(t, 1.4, 1.9));
+  const hidden = easeOut(seg(t, 1.9, 2.6));
+  const arc = sm(seg(t, 2.6, 3.4));
   const slot = easeOut(seg(t, 3.4, 4.0));
   const bars = [
     { label: "DRAWDOWN", v: dd, strong: true },
     { label: "NAIVE GUESS · SAME AS LAST YEAR", v: bl, strong: false },
   ];
   const trackX = L.x + 20, trackW = L.w - 40 - (ph ? 70 : 110);
+  const sx = G.x0 + CUT * mw * 0.55, ex = xc + (G.x1 - xc) * 0.5, top = G.bar + G.bh + 32;
+  const arcPath = `M${r2(sx)} ${top} C ${r2(sx)} ${G.arc}, ${r2(ex)} ${G.arc}, ${r2(ex)} ${top + 6}`;
   return (
-    <Stage label={`${n} forecasts are locked with a digital fingerprint, then replayed on past tenders. Measure: share of tenders flagged at least ${H.min_lead_months} months early, against a naive guess. ${dd == null ? "Results are not in yet." : ""}`}>
+    <Stage label={`Tested on the past: the model learns only from ${backtest.train.from} to ${backtest.train.to}, forecasts ${backtest.test.from} to ${backtest.test.to}, and is checked against what really happened and against a "same as last year" guess. ${dd == null ? "Results are not in yet." : ""}`}>
       <g opacity={fade}>
-        {/* 1 · the forecast file */}
-        <rect x={S.x} y={S.y} width={S.w} height={S.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
-        <rect x={S.x} y={S.y} width={S.w} height={S.h * 0.14} fill={C.ink} />
-        <rect x={S.x + 10} y={S.y + S.h * 0.04} width={S.h * 0.06} height={S.h * 0.06} fill={C.flowB} />
-        <T x={S.x + 14 + S.h * 0.06} y={S.y + S.h * 0.095} size={ph ? 10 : 12} weight={500} fill="#fff">{`${n} FORECASTS`}</T>
-        {Array.from({ length: 8 }, (_, i) => {
-          const k = seg(write, i / 8, (i + 1) / 8);
-          const wv = [0.86, 0.6, 0.78, 0.5, 0.82, 0.66, 0.44, 0.74][i];
-          const y = S.y + S.h * 0.24 + i * (S.h * 0.68) / 8;
-          return <line key={i} x1={S.x + 12} x2={r2(S.x + 12 + (S.w - 24) * wv * k)} y1={r2(y)} y2={r2(y)} stroke={i % 3 === 0 ? C.ink : C.ghost} strokeWidth={1.2} />;
-        })}
-        <T x={S.x} y={G.hashY} size={ph ? 10 : 12} fill={C.ink2}>{"DIGITAL FINGERPRINT "}<tspan fill={C.ink}>{hash.slice(0, ph ? Math.min(chars, 10) : chars) + (chars < 24 ? "▍" : "…")}</tspan></T>
-        {/* 2 · the lock */}
-        {stamp > 0 && (
-          <g transform={`translate(${G.seal.x} ${G.seal.y}) rotate(-6) scale(${r2(lerp(1.12, 1, stamp))})`} opacity={stamp}>
-            <circle r={G.seal.r} fill="#fff" stroke={C.ink} strokeWidth={1.6} />
-            <circle r={G.seal.r - 9} fill="none" stroke={C.ink} strokeWidth={0.8} strokeDasharray="2 4" />
-            <path d={`M-10 ${ph ? -26 : -36} h20 v15 h-20 z M-6 ${ph ? -26 : -36} v-6 a6 6 0 0 1 12 0 v6`} fill="none" stroke={C.ink} strokeWidth={1.4} />
-            <T x={0} y={ph ? 8 : 12} textAnchor="middle" weight={500} mono={false} size={ph ? 16 : 24} track={false}>LOCKED</T>
-            <T x={0} y={ph ? 28 : 36} textAnchor="middle" size={ph ? 9 : 11}>{frozen}</T>
-          </g>
-        )}
-        {/* 3 · next step: replay on past tenders (no fake progress) */}
-        <g opacity={waitIn}>
-          <T x={W.x0} y={W.y - 14} size={11} fill={C.ink2}>{ph ? "NEXT · REPLAY ON PAST TENDERS" : "NEXT · REPLAY ON VIRAN'S 12,850 PAST TENDERS, OUTCOMES HIDDEN"}</T>
-          <line x1={W.x0} x2={W.x1} y1={W.y} y2={W.y} stroke={C.ghost} strokeWidth={4} strokeDasharray="2 3" />
+        {/* 1 · the months the model may learn from */}
+        <T x={G.x0} y={G.bar - 14} size={ph ? 10 : 12} weight={500}>{ph ? "MODEL LEARNS FROM" : `LEARNS FROM · ${backtest.train.from.toUpperCase()} – ${backtest.train.to.toUpperCase()}`}</T>
+        <rect x={G.x0} y={G.bar} width={r2(CUT * mw * seen)} height={G.bh} fill={C.ink} />
+        {/* 2 · the cut-off */}
+        <g opacity={cut}>
+          <line x1={xc} x2={xc} y1={r2(G.bar - 6 + 6 * (1 - cut))} y2={G.bar + G.bh + 8} stroke={C.stop} strokeWidth={2} />
+          <T x={xc} y={G.bar - 44} textAnchor="middle" size={ph ? 10 : 12} weight={500} fill={C.stop}>{`CUT-OFF · ${backtest.cutoff.toUpperCase()}`}</T>
         </g>
-        {/* 4 · what will be scored: deliberate empty slots until the backtest fills them */}
+        {/* 3 · the months hidden from it */}
+        <g opacity={hidden}>
+          <rect x={xc} y={G.bar} width={r2((G.x1 - xc) * hidden)} height={G.bh} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" />
+          <T x={G.x1} y={G.bar - 14} textAnchor="end" size={ph ? 10 : 12} weight={500} fill={C.ink2}>{ph ? "HIDDEN FROM IT" : `HIDDEN FROM IT · ${backtest.test.from.toUpperCase()} – ${backtest.test.to.toUpperCase()}`}</T>
+        </g>
+        {MONTHS.map((m, i) => (ph && i % 2 === 1 ? null : (
+          <T key={m} x={r2(G.x0 + (i + 0.5) * mw)} y={G.bar + G.bh + 20} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.mute} opacity={i < CUT ? seen : hidden}>{m}</T>
+        )))}
+        {/* 4 · forecast across the cut-off */}
+        <g opacity={arc}>
+          <path d={arcPath} fill="none" stroke={C.ink} strokeWidth={1.4} pathLength={1} style={{ strokeDasharray: `${r2(arc)} 1` }} />
+          <path d={`M${r2(ex - 6)} ${top + 14} L${r2(ex)} ${top + 4} L${r2(ex + 6)} ${top + 14}`} fill="none" stroke={C.ink} strokeWidth={1.4} opacity={seg(arc, 0.9, 1)} />
+          <T x={r2((sx + ex) / 2)} y={G.arc + 20} textAnchor="middle" size={ph ? 10 : 11.5} fill={C.ink2}>{ph ? "FORECAST THE HIDDEN MONTHS" : "BOTH FORECAST THE HIDDEN MONTHS, THEN WE CHECK"}</T>
+        </g>
+        {/* 5 · the score: deliberate empty slots until the backtest fills them */}
         <g opacity={slot}>
           <rect x={L.x} y={L.y} width={L.w} height={L.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
-          <T x={L.x + 20} y={L.y + 34} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{`Share of tenders flagged ≥ ${H.min_lead_months} months before publication`}</T>
+          <T x={L.x + 20} y={L.y + 34} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{`Hidden tenders we flagged ≥ ${H.min_lead_months} months ahead`}</T>
           <T x={L.x + 20} y={L.y + 58} size={11} fill={C.ink2}>{dd == null ? "RESULT NOT IN YET · NO NUMBER UNTIL IT IS MEASURED" : "RESULT"}</T>
-          <T x={L.x + 20} y={L.y + L.h - 20} size={10.5} fill={C.ink2} opacity={1}>{ph ? "HOW: SAME METHOD, OUTCOMES HIDDEN" : "HOW: SAME METHOD ON PAST TENDERS, OUTCOMES HIDDEN · WHEN: RIGHT AFTER THE REPLAY"}</T>
+          <T x={L.x + 20} y={L.y + L.h - 20} size={10.5} fill={C.ink2}>{ph ? `ON VIRAN'S ${FACTS.viran.tenders.toLocaleString("en-US")} TENDERS` : `CHECKED AGAINST THE TENDERS THAT REALLY APPEARED · VIRAN'S ${FACTS.viran.tenders.toLocaleString("en-US")} TENDERS`}</T>
           {bars.map((b, j) => {
             const y = L.y + (ph ? 96 : 92) + j * (ph ? 66 : 60);
             const k = 0.3 + 0.7 * easeOut(seg(t, 3.4 + j * 0.1, 4.2 + j * 0.1));

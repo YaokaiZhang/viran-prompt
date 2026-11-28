@@ -1,72 +1,35 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { PageHeader } from "@/components/app/AppShell";
 import { FACTS } from "@/data/facts";
-import { STOPS } from "@/data/sim";
-import { useReducedMotion } from "@/lib/hooks";
 
-/** The seal (360x360): the full fingerprint (SHA-256) of the locked forecast file set on a ring. */
-function Seal({ hash, frozen }: { hash: string; frozen: string }) {
-  const reduced = useReducedMotion();
-  const [drawn, setDrawn] = useState(false);
-  useEffect(() => { const id = requestAnimationFrame(() => requestAnimationFrame(() => setDrawn(true))); return () => cancelAnimationFrame(id); }, []);
-  const R = 146, C = 2 * Math.PI * R;
-  const on = drawn || reduced;
+/** The test split: twelve months of Viran's data, cut in two. The model only ever sees the left part. */
+function Split({ b }: { b: Backtest }) {
+  const months = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
   return (
-    <svg viewBox="0 0 360 360" className="w-full max-w-[280px] md:max-w-[320px]" role="img" aria-label={`Seal: fingerprint ${hash} of the forecast file locked ${frozen}`}>
-      <defs>
-        <path id="seal-ring" d={`M180 ${180 - R} a${R} ${R} 0 1 1 -0.01 0`} />
-        <mask id="seal-mask">
-          <circle cx="180" cy="180" r={R - 8} fill="none" stroke="#fff" strokeWidth="52" strokeDasharray={C} strokeDashoffset={on ? 0 : C}
-            transform="rotate(-90 180 180)" style={{ transition: reduced ? "none" : "stroke-dashoffset 1200ms cubic-bezier(0.65,0,0.35,1)" }} />
-        </mask>
-      </defs>
-      <g className={reduced ? "" : "seal-spin"}>
-        <g mask="url(#seal-mask)">
-          <text fontFamily="var(--font-mono)" fontSize="13" fill="#0A0A0A">
-            <textPath href="#seal-ring" textLength={C * 0.985} lengthAdjust="spacing">{hash}</textPath>
-          </text>
-          {Array.from({ length: 64 }, (_, i) => {
-            const a = (i / 64) * Math.PI * 2 - Math.PI / 2;
-            const r1 = 118, r2 = i % 8 === 0 ? 108 : 112;
-            const f = (v: number) => Math.round(v * 100) / 100;
-            return <line key={i} x1={f(180 + r1 * Math.cos(a))} y1={f(180 + r1 * Math.sin(a))} x2={f(180 + r2 * Math.cos(a))} y2={f(180 + r2 * Math.sin(a))} stroke="#0A0A0A" strokeWidth={1} />;
-          })}
-        </g>
-      </g>
-      <circle cx="180" cy="180" r="98" fill="none" stroke="#E4E4E4" />
-      <path d="M168 150 h24 v18 h-24 z M173 150 v-7 a7 7 0 0 1 14 0 v7" fill="none" stroke="#0A0A0A" strokeWidth={1.6} />
-      <text x="180" y="200" textAnchor="middle" fontFamily="var(--font-display)" fontWeight="500" fontSize="30" letterSpacing="-0.5" fill="#0A0A0A">LOCKED</text>
-      <text x="180" y="222" textAnchor="middle" fontFamily="var(--font-mono)" fontSize="12" fill="#3A3A3A">{frozen}</text>
-    </svg>
-  );
-}
-
-function CopyFingerprint({ hash }: { hash: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(hash); }
-    catch {
-      const t = document.createElement("textarea"); t.value = hash; document.body.appendChild(t); t.select();
-      try { document.execCommand("copy"); } catch {} t.remove();
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-4">
-      <code className="mono text-[15px]" title={hash}>{hash.slice(0, 6)}…{hash.slice(-6)}</code>
-      <button type="button" onClick={copy} className="tap t-label h-8 min-w-[140px] border border-ink px-3 hover:bg-wash" aria-live="polite">{copied ? "Copied" : "Copy fingerprint"}</button>
-      <a href="/proof/forecast.json" className="t-meta text-ink-2 underline underline-offset-4 hover:text-ink">Download the locked file ↗</a>
+    <div className="w-full">
+      <div className="mb-2 grid grid-cols-2 gap-0">
+        <span className="t-meta text-ink">The model learns from · {b.train.from} – {b.train.to}</span>
+        <span className="t-meta text-right text-ink-2">Hidden from it · {b.test.from} – {b.test.to}</span>
+      </div>
+      <div className="relative grid h-10 grid-cols-12">
+        <span className="col-span-6 bg-ink" />
+        <span className="col-span-6 border border-dashed border-ghost" style={{ backgroundImage: WAIT_HATCH }} />
+        <span className="absolute -top-3 -bottom-3 left-1/2 w-0.5 -translate-x-1/2 bg-stop" aria-hidden="true" />
+      </div>
+      <div className="mt-2 grid grid-cols-12">
+        {months.map((m) => <span key={m} className="t-meta text-center text-mute">{m}</span>)}
+      </div>
+      <p className="t-meta mt-3 text-center text-stop">Cut-off · {b.cutoff}</p>
     </div>
   );
 }
 
 type Pair = { baseline: number | null; drawdown: number | null };
 type Backtest = {
-  status: string; frozen_at: string; forecasts_frozen: number; window_closes: string | null;
+  status: string; cutoff: string; train: { from: string; to: string }; test: { from: string; to: string };
   headline: { min_lead_months: number; drawdown_pct: number | null; baseline_pct: number | null };
-  tenders_published_in_window: number | null; hit_rate: Pair; brier_skill: number | null;
+  tenders_in_test: number | null; hit_rate: Pair; brier_skill: number | null;
   precision_at_k: ({ k: number } & Pair)[]; new_pair_lift: Pair;
 };
 
@@ -106,14 +69,13 @@ function Measure({ n, question, what, tech, children }: { n: string; question: s
 }
 
 /** /proof — how Drawdown will be scored. Numbers come from src/data/backtest.json; nulls render as deliberate empty slots. */
-export function ProofView({ hash, frozen, count, backtest }: { hash: string; frozen: string; count: number; backtest: Backtest }) {
+export function ProofView({ backtest }: { backtest: Backtest }) {
   const b = backtest;
   const done = b.status !== "pending";
-  const stops = STOPS.length;
   const steps = [
-    { n: "01", title: "Lock the forecasts", body: `${count} forecasts locked on ${b.frozen_at}: ${count - stops} "bid", ${stops} "don't bid".`, state: "done" as const },
-    { n: "02", title: "Replay the past", body: `Run the same method on Viran's ${FACTS.viran.tenders.toLocaleString("en-US")} past tenders, outcomes hidden.`, state: done ? ("done" as const) : ("next" as const) },
-    { n: "03", title: "Count the hits", body: `Compare with a naive guess: "same as last year".`, state: done ? ("done" as const) : ("todo" as const) },
+    { n: "01", title: "Hide the recent months", body: `The model only sees tenders and signals up to ${b.cutoff}. Everything after is hidden.`, state: "done" as const },
+    { n: "02", title: "Forecast them", body: `It forecasts which buyers will tender in ${b.test.from} – ${b.test.to}. So does a simple "same as last year" guess.`, state: done ? ("done" as const) : ("next" as const) },
+    { n: "03", title: "Check what happened", body: `Both are checked against the tenders that really appeared in Viran's data.`, state: done ? ("done" as const) : ("todo" as const) },
   ];
   return (
     <>
@@ -123,7 +85,7 @@ export function ProofView({ hash, frozen, count, backtest }: { hash: string; fro
         right={
           <div className="max-w-[46ch] md:text-right">
             <p className={`t-meta inline-flex h-6 items-center border px-2 ${done ? "border-ink text-ink" : "border-ink-2 text-ink-2"}`}>{done ? "Results in" : "Results: not in yet"}</p>
-            <p className="t-body mt-3 text-ink-2">Forecasts are locked first, then scored. No result is shown until it is measured.</p>
+            <p className="t-body mt-3 text-ink-2">Tested on months the model never saw. No result is shown until it is measured.</p>
           </div>
         }
       />
@@ -144,15 +106,13 @@ export function ProofView({ hash, frozen, count, backtest }: { hash: string; fro
         </ol>
       </section>
 
-      <section aria-labelledby="seal-title" className="border-t border-ink">
+      <section aria-labelledby="split-title" className="border-t border-ink">
         <div className="page grid gap-10 py-8 md:py-10 lg:grid-cols-12 lg:items-center lg:gap-6">
-          <div className="flex justify-center lg:col-span-4 lg:justify-start"><Seal hash={hash} frozen={frozen} /></div>
-          <div className="flex flex-col gap-4 lg:col-span-8 lg:border-l lg:border-line lg:pl-12">
-            <h2 id="seal-title" className="t-display-sm">Locked in advance</h2>
-            <p className="t-lead max-w-[52ch] text-ink-2">This ring is the file&apos;s digital fingerprint. Change one character of a forecast and it no longer matches, so nobody can edit a forecast after the tenders appear.</p>
-            <CopyFingerprint hash={hash} />
-            <p className="t-meta text-mute">Fingerprint type: SHA-256 · computed when the site is built · mock file for this demo</p>
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            <h2 id="split-title" className="t-display-sm">Tested on the past</h2>
+            <p className="t-lead max-w-[46ch] text-ink-2">We pretend it is {b.cutoff}. The model forecasts the six months after, then we compare with what really happened. It can&apos;t peek: those months are hidden from it.</p>
           </div>
+          <div className="lg:col-span-7 lg:border-l lg:border-line lg:pl-12"><Split b={b} /></div>
         </div>
       </section>
 
@@ -162,12 +122,12 @@ export function ProofView({ hash, frozen, count, backtest }: { hash: string; fro
             <h2 id="measure-title" className="t-display-sm">What we will measure</h2>
             <p className="t-meta flex items-center gap-2 text-ink-2">
               <span className="inline-block h-3 w-6 border border-dashed border-ghost" style={{ backgroundImage: WAIT_HATCH }} />
-              Empty until the replay runs · results drop in here, unedited
+              Empty until the test runs · results drop in here, unedited
             </p>
           </div>
           <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
             <Measure n="01 · Headline" question="Did we see it coming?" tech={`Hit rate, ≥${b.headline.min_lead_months}-month lead`}
-              what={<>Share of published tenders we had flagged at least {b.headline.min_lead_months} months before they appeared.</>}>
+              what={<>Share of the hidden tenders we had flagged at least {b.headline.min_lead_months} months before they appeared.</>}>
               <Bar label="Drawdown" v={b.headline.drawdown_pct} max={100} fmt={pct} strong />
               <Bar label="Naive guess" v={b.headline.baseline_pct} max={100} fmt={pct} />
             </Measure>

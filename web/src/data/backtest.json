@@ -1,16 +1,22 @@
 {
   "status": "pending",
   "note": "Filled by the backtest job. Every null renders as an intentional empty slot; numbers drop in without UI changes.",
-  "frozen_at": "2026-11-20",
-  "forecasts_frozen": 29,
-  "window_closes": null,
+  "cutoff": "1 Jun 2026",
+  "train": {
+    "from": "Dec 2025",
+    "to": "May 2026"
+  },
+  "test": {
+    "from": "Jun 2026",
+    "to": "Nov 2026"
+  },
   "headline": {
-    "_definition": "Share of tenders published in the window that Drawdown had flagged at least min_lead_months before publication, vs the 'same as last time' baseline.",
+    "_definition": "Share of tenders published in the test months that Drawdown had flagged at least min_lead_months before publication, using only data from before the cut-off, vs the 'same as last year' baseline.",
     "min_lead_months": 3,
     "drawdown_pct": null,
     "baseline_pct": null
   },
-  "tenders_published_in_window": null,
+  "tenders_in_test": null,
   "hit_rate": {
     "baseline": null,
     "drawdown": null

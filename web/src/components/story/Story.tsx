@@ -32,7 +32,7 @@ function L({ k, children }: { k: Parameters<typeof Sw>[0]["k"]; children: React.
 }
 
 /** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
-export function Story({ hash, frozen }: { hash: string; frozen: string }) {
+export function Story() {
   const gl = useWebGL();
   const reduced = useReducedMotion();
   // Settle on a whole chapter when scrolling stops, so a section is never left half-scrolled
@@ -127,11 +127,11 @@ export function Story({ hash, frozen }: { hash: string; frozen: string }) {
         note="Simulated alerts"
         legend={<><L k="green">€ you can expect to win</L><L k="stop">Expected loss: the money is gone</L></>}
         visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
-      <Chapter id="ch-8" index={8} kicker="Proof" title={"Locked\nin advance."}
-        sentence="Every forecast is locked with a digital fingerprint before the tenders appear, then scored against a naive guess."
-        note="Mock forecast file"
-        legend={<><L k="sheet">The locked forecast file</L><span>Hatched bar = result not measured yet</span></>}
-        visual={(c) => <ProofLoop clock={c} hash={hash} frozen={frozen} />} />
+      <Chapter id="ch-8" index={8} kicker="Proof" title={"Tested on\nthe past."}
+        sentence="We train only on data before a cut-off date, forecast the months after, and check against what really happened and a simple 'same as last year' guess."
+        note="Results not in yet"
+        legend={<><L k="black">Months the model learns from</L><span>Hatched = hidden from the model / result not measured yet</span></>}
+        visual={(c) => <ProofLoop clock={c} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
         <h2 id="enter-title" className="sr-only">Enter the product</h2>
