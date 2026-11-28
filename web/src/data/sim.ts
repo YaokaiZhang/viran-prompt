@@ -1,3 +1,4 @@
+import { REAL_GRANTS } from "@/data/real/grants";
 /**
  * Simulated data, kept only for the illustrations: the story chapters (BOOK_ROWS, CASCADE, CLIFF_AGG,
  * CLIFF_STOPS). Nothing here is a real claim. The product screens (bid book, buyers, proof, cliff)
@@ -9,10 +10,27 @@ import { eur as eurS } from "@/lib/motion";
 
 export const SIMULATED = true;
 
+/**
+ * Measured results quoted in the story that no data file carries yet (all others are read from
+ * model.json, coverage.json, real/meta.json, real/eu_cycle.json and real/eu_profile.json).
+ * grant: Polish government grants 2021-23 (Polski Ład, PIS) matched to tenders on the national BZP
+ *   portal; detail on /cliff#grant-tender. plans: early feasibility test of Polish procurement plans
+ *   (work in progress, not in the score). These are real measurements, not simulated.
+ */
+/** Grant -> tender numbers come from the same file as /cliff#grant-tender, so the story cannot drift. */
+const GH = REAL_GRANTS.headline;
+export const PITCH = {
+  grant: {
+    within12: GH.within_12m, within18: GH.within_18m, placebo12: GH.placebo_12m, placebo18: GH.placebo_18m,
+    before12: GH.before_12m, medianLagMonths: GH.median_lag_months, peakMonth: GH.peak_month,
+  },
+  plans: { planned: 0.27, unplanned: 0.014 },
+} as const;
+
 export type SignalKey = "CLIFF" | "LOANS" | "CAP" | "ELECTION" | "COPY";
 export const SIGNALS: { key: SignalKey; label: string; name: string; tip: string }[] = [
-  { key: "CLIFF", label: "EU deadline", name: "EU money deadline", tip: "EU recovery fund money must be paid out by 31 Dec 2026. An idea, not a proven signal: so far no rush to tender shows in the EU journal's calls." },
-  { key: "LOANS", label: "Bank loan", name: "Follow the loans", tip: "A signed European Investment Bank loan to a public buyer. We expected tenders 6-24 months later; tested on the archive, a loan does not predict the timing of the buyer's next call." },
+  { key: "CLIFF", label: "EU deadline", name: "EU money deadline", tip: "EU recovery fund money must be paid out by 31 Dec 2026. Measured on TED: EU-funded calls are already down (x0.77 in Oct-Nov 2026 vs 2025)." },
+  { key: "LOANS", label: "Bank loan", name: "Follow the loans", tip: "A signed European Investment Bank loan to a public buyer: money committed to projects that are paid for through tenders." },
   { key: "CAP", label: "Spend limit", name: "Contract limit runs out", tip: "Every multi-year contract states a spending limit (EU court ruling, 2021). Once it is used up, the buyer must re-tender. An idea, not yet tested." },
   { key: "ELECTION", label: "New council", name: "Election clock", tip: "New councils (French elections, Mar 2026) may buy studies first, then their investment plan. An idea, not yet tested." },
   { key: "COPY", label: "Neighbours", name: "Buyers copy buyers", tip: "A neighbouring buyer bought this; peers may follow within 6-18 months. An idea, not yet tested." },

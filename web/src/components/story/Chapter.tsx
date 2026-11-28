@@ -38,7 +38,7 @@ export function Chapter({
   /** Small secondary reference (a legal / ID tag) under the sentence. */
   tag?: string;
   /** Evidence status of the chapter's claim: measured, tested and not found, or an untested idea. */
-  status?: { tone: "measured" | "notfound" | "idea"; text: string };
+  status?: { tone: "measured" | "notfound" | "idea" | "progress"; text: string };
   /** Visual draws into the shared WebGL canvas. */
   three?: boolean;
   visual: (c: Clock) => ReactNode;
@@ -98,8 +98,8 @@ export function Chapter({
             </h2>
             <p className="reveal-fade t-lead mt-4 max-w-[32ch] text-ink-2 md:mt-6" style={{ ["--d" as string]: "200ms" }}>{sentence}</p>
             {status && (
-              <p className={`reveal-fade t-meta mt-4 flex w-fit items-center gap-2 border px-2 py-1 ${status.tone === "measured" ? "border-flow text-flow" : status.tone === "notfound" ? "border-ink text-ink" : "border-dashed border-ink-2 text-ink-2"}`} style={{ ["--d" as string]: "230ms" }}>
-                <span aria-hidden="true">{status.tone === "measured" ? "✓" : status.tone === "notfound" ? "✕" : "?"}</span>{status.text}
+              <p className={`reveal-fade t-meta mt-4 flex w-fit items-center gap-2 border px-2 py-1 ${status.tone === "measured" ? "border-flow text-flow" : status.tone === "notfound" ? "border-ink text-ink" : status.tone === "progress" ? "border-dashed border-flow text-flow" : "border-dashed border-ink-2 text-ink-2"}`} style={{ ["--d" as string]: "230ms" }}>
+                <span aria-hidden="true">{status.tone === "measured" ? "✓" : status.tone === "notfound" ? "✕" : status.tone === "progress" ? "◐" : "?"}</span>{status.text}
               </p>
             )}
             {tag && <p className="reveal-fade t-meta mt-4 inline-flex border border-line px-2 py-1 text-ink-2" style={{ ["--d" as string]: "240ms" }}>{tag}</p>}

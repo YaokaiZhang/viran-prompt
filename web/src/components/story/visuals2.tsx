@@ -106,6 +106,7 @@ export function ElectionClock({ clock }: { clock: Clock }) {
 
 /* ------------------------------------------------------------------ 08 · proof: the measured model (model.json) as unit squares */
 type Row = { label: string; v: number | null; ours: boolean };
+const SHORT: Record<string, string> = { model: "Drawdown model", rules: "Hand-written rules", calls_12m: "Calls in the last 12 months", same_month_last_year: "Same month last year" };
 export function ModelScore({ clock }: { clock: Clock }) {
   const ph = usePhone();
   const t = useT(clock, 9.5, 8);
@@ -113,7 +114,7 @@ export function ModelScore({ clock }: { clock: Clock }) {
   const rows = (ms: MethodScore[] | null): Row[] => {
     const m = modelRow(ms), r = rulesRow(ms);
     const rest = (ms ?? []).filter((x) => x !== m && x !== r).slice(0, 1);
-    return [m, r, ...rest].filter((x): x is MethodScore => !!x).map((x) => ({ label: x.label, v: x.p_at_20, ours: x === m }));
+    return [m, r, ...rest].filter((x): x is MethodScore => !!x).map((x) => ({ label: SHORT[x.key] ?? x.label, v: x.p_at_20, ours: x === m }));
   };
   const groups = [
     { title: ph ? "ARCHIVE YEARS" : "ARCHIVE YEARS · WALK-FORWARD", rows: rows(MODEL.methods.archive) },
@@ -161,10 +162,236 @@ export function ModelScore({ clock }: { clock: Clock }) {
         {likely && (
           <g opacity={easeOut(seg(t, 4.2, 4.9))}>
             <rect x={G.x0} y={y - 18} width={ph ? 368 : 720} height={ph ? 62 : 52} fill={C.flowW} stroke={C.flow} strokeWidth={1} />
-            <T x={G.x0 + 14} y={y + (ph ? 4 : 6)} size={ph ? 10 : 12} weight={500} fill={C.flow}>{`"LIKELY" ALERTS · CHANCE ≥ ${likely.threshold}`}</T>
+            <T x={G.x0 + 14} y={y + (ph ? 4 : 6)} size={ph ? 10 : 12} weight={500} fill={C.flow}>{`"LIKELY" ALERTS · CHANCE ≥ ${likely.threshold} · ARCHIVE YEARS`}</T>
             <T x={G.x0 + 14} y={y + (ph ? 28 : 24)} size={ph ? 10 : 11} fill={C.ink2}>{`${pctS(likely.precision)} CAME TRUE · CATCH ${pctS(likely.recall)} OF ALL CALLS`}</T>
           </g>
         )}
+      </g>
+    </Stage>
+  );
+}
+
+/* ================================================================== new pitch visuals (real numbers) */
+const W = (ph: boolean) => (ph ? { x0: 16, x1: 384 } : { x0: 40, x1: 760 });
+const fmtPct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
+
+/* ------------------------------------------------------------------ 02 · the dataset is a ~3% sample (model.json + coverage.json + meta.json) */
+export function CoverageGrid({ clock, datasetShare, archiveRows, liveRows, covered }: {
+  clock: Clock; datasetShare: number; archiveRows: number; liveRows: number; covered: [number, number];
+}) {
+  const ph = usePhone();
+  const t = useT(clock, 10, 8);
+  const fade = 1 - seg(t, 9.3, 9.9);
+  const G = ph ? { x0: 16, y0: 110, sq: 30, gap: 6 } : { x0: 40, y0: 120, sq: 36, gap: 7 };
+  const units = datasetShare * 100; // e.g. 3.5 squares of 100
+  const kDs = easeOut(seg(t, 0.4, 1.6));
+  const kAdd = easeInOut(seg(t, 2.2, 5.2));
+  const added = Math.floor(100 * kAdd);
+  const gx = (i: number) => G.x0 + (i % 10) * (G.sq + G.gap);
+  const gy = (i: number) => G.y0 + Math.floor(i / 10) * (G.sq + G.gap);
+  const lx = ph ? G.x0 : G.x0 + 10 * (G.sq + G.gap) + 24;
+  const ly = ph ? G.y0 + 10 * (G.sq + G.gap) + 16 : G.y0 + 10;
+  const M = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3)}k`);
+  return (
+    <Stage label={`Of 100 calls for tenders published on TED in 2026 by the dataset's buyers, the provided dataset holds about ${units.toFixed(1)}. We added the full TED record: ${M(archiveRows)} notices 2017-2025 and ${M(liveRows)} for 2026. Our sources cover ${fmtPct(covered[0])}-${fmtPct(covered[1])} of the calls we score.`}>
+      <g opacity={fade}>
+        <T x={G.x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "100 TED calls of our buyers, 2026" : "100 calls for tenders on TED, 2026, from the dataset's own buyers"}</T>
+        <T x={G.x0} y={ph ? 60 : 72} size={11} fill={C.ink2}>{ph ? "MEASURED · MODEL.JSON" : "MEASURED · COMPLETE TED RECORD VS PROVIDED DATASET"}</T>
+        {Array.from({ length: 100 }, (_, i) => {
+          const inDs = i < Math.ceil(units);
+          const frac = inDs && i === Math.ceil(units) - 1 ? units - Math.floor(units) || 1 : 1;
+          const isAdded = !inDs && i < added;
+          return (
+            <g key={i}>
+              <rect x={r2(gx(i))} y={r2(gy(i))} width={G.sq} height={G.sq} fill={isAdded ? C.flowW : "#fff"} stroke={isAdded ? C.flow : C.ghost} strokeWidth={1} />
+              {inDs && <rect x={r2(gx(i))} y={r2(gy(i))} width={r2(G.sq * frac * kDs)} height={G.sq} fill={C.ink} />}
+            </g>
+          );
+        })}
+        <g opacity={kDs}>
+          <rect x={lx} y={ly} width={14} height={14} fill={C.ink} />
+          <T x={lx + 24} y={ly + 12} size={12} weight={500}>{`PROVIDED DATASET · ${units.toFixed(1)}%`}</T>
+          {!ph && <T x={lx + 24} y={ly + 32} size={11} fill={C.ink2}>OF ITS OWN BUYERS&apos; 2026 TED CALLS</T>}
+        </g>
+        <g opacity={easeOut(seg(t, 2.4, 3.2))}>
+          <rect x={lx} y={ly + (ph ? 26 : 70)} width={14} height={14} fill={C.flowW} stroke={C.flow} />
+          <T x={lx + 24} y={ly + (ph ? 38 : 82)} size={12} weight={500} fill={C.flow}>ADDED FROM PUBLIC TED DATA</T>
+          {!ph && <>
+            <T x={lx + 24} y={ly + 104} size={11} fill={C.ink2}>{`${M(archiveRows)} NOTICES · 2017–2025`}</T>
+            <T x={lx + 24} y={ly + 124} size={11} fill={C.ink2}>{`${M(liveRows)} NOTICES · 2026`}</T>
+          </>}
+        </g>
+        <g opacity={easeOut(seg(t, 5.6, 6.4))}>
+          <line x1={lx} x2={ph ? 384 : 760} y1={ly + (ph ? 62 : 170)} y2={ly + (ph ? 62 : 170)} stroke={C.ink} />
+          <T x={lx} y={ly + (ph ? 86 : 198)} size={ph ? 12 : 22} weight={500} mono={false} track={false}>{`${fmtPct(covered[0])}–${fmtPct(covered[1])}`}</T>
+          <T x={lx + (ph ? 90 : 0)} y={ly + (ph ? 86 : 222)} size={11} fill={C.ink2}>OF CALLS WE SCORE ARE COVERED</T>
+          {!ph && <T x={lx} y={ly + 242} size={11} fill={C.ink2}>BY AN EARLIER NOTICE IN OUR SOURCES</T>}
+        </g>
+      </g>
+    </Stage>
+  );
+}
+
+/* ------------------------------------------------------------------ generic horizontal bar rows (real numbers) */
+type Bar = { label: string; v: number; tone: "flow" | "ink" | "mute"; text: string; dashed?: boolean };
+function Bars({ t, bars, max, y0, rowH, labelW, ph, start = 0.6 }: { t: number; bars: Bar[]; max: number; y0: number; rowH: number; labelW: number; ph: boolean; start?: number }) {
+  const { x0, x1 } = W(ph);
+  const bx = ph ? x0 : x0 + labelW;
+  const bw = (ph ? x1 - x0 - 60 : x1 - bx - 70);
+  return (
+    <>
+      {bars.map((b, i) => {
+        const k = easeInOut(seg(t, start + i * 0.45, start + i * 0.45 + 1.2));
+        const y = y0 + i * rowH;
+        const col = b.tone === "flow" ? C.flow : b.tone === "ink" ? C.ink : C.mute;
+        const w = Math.max(2, (b.v / max) * bw * k);
+        return (
+          <g key={i}>
+            <T x={x0} y={ph ? y - 8 : y + 17} size={ph ? 10 : 12} mono={false} track={false} fill={b.tone === "mute" ? C.ink2 : C.ink}>{b.label}</T>
+            <rect x={bx} y={y} width={r2(w)} height={26} fill={b.tone === "flow" ? C.flowW : b.tone === "ink" ? C.wash : "#fff"} stroke={col} strokeWidth={1.2} strokeDasharray={b.dashed ? "4 3" : undefined} />
+            <T x={r2(bx + w + 10)} y={y + 18} size={ph ? 12 : 14} weight={500} fill={col} opacity={k}>{b.text}</T>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ 04 · (a) the money cycle: EU-funded share of TED calls (eu_cycle.json) */
+type Q = { q: string; share: number | null; partial?: true };
+export function MoneyShare({ clock, quarters, chips }: { clock: Clock; quarters: Q[]; chips: { k: string; v: string }[] }) {
+  const ph = usePhone();
+  const t = useT(clock, 10, 8);
+  const fade = 1 - seg(t, 9.3, 9.9);
+  const { x0, x1 } = W(ph);
+  const top = ph ? 90 : 110, base = ph ? 360 : 430;
+  const qs = quarters.filter((q) => q.share != null);
+  const max = 0.18;
+  const bw = (x1 - x0) / quarters.length;
+  const peak = qs.reduce((a, b) => ((b.share ?? 0) > (a.share ?? 0) ? b : a), qs[0]);
+  const k = easeInOut(seg(t, 0.4, 3.4));
+  const y = (s: number) => base - (s / max) * (base - top);
+  return (
+    <Stage label={`EU-funded share of all calls for tenders on TED per quarter, ${quarters[0]?.q} to ${quarters[quarters.length - 1]?.q}. Peak ${fmtPct(peak.share ?? 0, 1)} in ${peak.q}. ${chips.map((c) => `${c.k}: ${c.v}`).join(". ")}.`}>
+      <g opacity={fade}>
+        <T x={x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "EU-funded share of TED calls" : "Share of all TED calls for tenders paid with EU funds, per quarter"}</T>
+        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>REAL · TED 2019–2026 · ALL EU COUNTRIES</T>
+        {[0.05, 0.1, 0.15].map((g) => (
+          <g key={g}>
+            <line x1={x0} x2={x1} y1={r2(y(g))} y2={r2(y(g))} stroke={C.line} />
+            <T x={x1} y={r2(y(g) - 5)} textAnchor="end" size={10} fill={C.mute}>{fmtPct(g)}</T>
+          </g>
+        ))}
+        <line x1={x0} x2={x1} y1={base} y2={base} stroke={C.ink} />
+        {quarters.map((q, i) => {
+          if (q.share == null) return null;
+          const shown = i / quarters.length <= k;
+          const h = shown ? base - y(q.share) : 0;
+          const isPeak = q.q === peak.q;
+          const col = isPeak ? C.flow : q.q >= "2026" ? C.ink : C.mute;
+          return (
+            <g key={q.q}>
+              <rect x={r2(x0 + i * bw + 1)} y={r2(base - h)} width={r2(Math.max(1, bw - 2))} height={r2(h)} fill={isPeak ? C.flow : q.partial ? "#fff" : q.q >= "2026" ? C.ink2 : C.ghost} stroke={q.partial ? col : "none"} strokeDasharray={q.partial ? "3 2" : undefined} />
+              {q.q.endsWith("Q1") && <T x={r2(x0 + i * bw)} y={base + 18} size={10} fill={C.ink2}>{ph ? `'${q.q.slice(2, 4)}` : q.q.slice(0, 4)}</T>}
+            </g>
+          );
+        })}
+        <g opacity={easeOut(seg(t, 3.4, 4.1))}>
+          {(() => {
+            const i = quarters.findIndex((q) => q.q === peak.q);
+            const px = x0 + i * bw + bw / 2;
+            return (
+              <>
+                <line x1={r2(px)} x2={r2(px)} y1={r2(y(peak.share ?? 0) - 6)} y2={r2(y(peak.share ?? 0) - 30)} stroke={C.flow} />
+                <T x={r2(px)} y={r2(y(peak.share ?? 0) - 38)} textAnchor="end" size={12} weight={500} fill={C.flow}>{`PEAK ${fmtPct(peak.share ?? 0, 1)} · ${peak.q}`}</T>
+              </>
+            );
+          })()}
+        </g>
+        {chips.map((c, i) => {
+          const cw = ph ? 368 : 232, cx = ph ? x0 : x0 + i * (cw + 12), cy = ph ? base + 36 + i * 44 : base + 50;
+          return (
+            <g key={i} opacity={easeOut(seg(t, 4.4 + i * 0.4, 5.0 + i * 0.4))}>
+              <rect x={cx} y={cy} width={cw} height={ph ? 38 : 76} fill={C.wash} stroke={C.ink} strokeWidth={1} />
+              <T x={cx + 12} y={cy + (ph ? 25 : 34)} size={ph ? 14 : 24} weight={500} mono={false} track={false}>{c.v}</T>
+              <T x={cx + (ph ? 80 : 12)} y={cy + (ph ? 24 : 58)} size={10} fill={C.ink2}>{c.k}</T>
+            </g>
+          );
+        })}
+      </g>
+    </Stage>
+  );
+}
+
+/* ------------------------------------------------------------------ 05 · (b) the grant names the project, the tender follows */
+export function GrantLag({ clock, bars, foot }: { clock: Clock; bars: Bar[]; foot: string[] }) {
+  const ph = usePhone();
+  const t = useT(clock, 9.5, 7.5);
+  const fade = 1 - seg(t, 8.8, 9.4);
+  const { x0, x1 } = W(ph);
+  return (
+    <Stage label={`Polish government grants 2021-23: share of funded projects with a matching tender on the national portal. ${bars.map((b) => `${b.label}: ${b.text}`).join(". ")}. ${foot.join(". ")}.`}>
+      <g opacity={fade}>
+        <T x={x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "Funded projects with a matching tender" : "Funded projects that got a matching tender on the national portal"}</T>
+        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>{ph ? "REAL · PL GRANTS 2021–23 · BZP" : "REAL · POLISH GOVERNMENT GRANTS 2021–23 (POLSKI ŁAD) · BZP PORTAL"}</T>
+        <Bars t={t} bars={bars} max={1} y0={ph ? 110 : 120} rowH={ph ? 58 : 62} labelW={230} ph={ph} />
+        <g opacity={easeOut(seg(t, 4.2, 4.9))}>
+          <line x1={x0} x2={x1} y1={ph ? 450 : 470} y2={ph ? 450 : 470} stroke={C.ink} />
+          {foot.map((f, i) => <T key={i} x={x0} y={(ph ? 474 : 496) + i * 22} size={11} fill={i === 0 ? C.flow : C.ink2} weight={i === 0 ? 500 : 400}>{f}</T>)}
+        </g>
+      </g>
+    </Stage>
+  );
+}
+
+/* ------------------------------------------------------------------ 06 · (c) tender profile: EU-funded vs other lots (eu_profile.json) */
+export function ProfileBars({ clock, rows }: { clock: Clock; rows: { label: string; pp: number; lo: number; hi: number; base: number }[] }) {
+  const ph = usePhone();
+  const t = useT(clock, 9, 7);
+  const fade = 1 - seg(t, 8.3, 8.9);
+  const { x0, x1 } = W(ph);
+  const zx = ph ? 200 : 470, scale = ph ? 14 : 22; // px per pp
+  const y0 = ph ? 130 : 150, rowH = ph ? 90 : 100;
+  return (
+    <Stage label={`EU-funded tenders compared with similar other tenders, TED award notices 2019-2023. ${rows.map((r) => `${r.label}: ${r.pp > 0 ? "+" : ""}${r.pp} percentage points (95% interval ${r.lo} to ${r.hi})`).join(". ")}.`}>
+      <g opacity={fade}>
+        <T x={x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "EU-funded vs similar tenders" : "EU-funded tenders vs similar tenders (same country, year, category, procedure)"}</T>
+        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>REAL · TED AWARD NOTICES 2019–2023 · PERCENTAGE POINTS</T>
+        <line x1={zx} x2={zx} y1={y0 - 30} y2={y0 + rows.length * rowH - 30} stroke={C.ink} />
+        <T x={zx} y={y0 - 38} textAnchor="middle" size={10} fill={C.ink2}>NO DIFFERENCE</T>
+        {rows.map((r, i) => {
+          const k = easeInOut(seg(t, 0.6 + i * 0.5, 1.8 + i * 0.5));
+          const y = y0 + i * rowH;
+          const w = r.pp * scale * k;
+          const good = r.pp < 0; // fewer single bids or failures reads green, more reads red
+          const col = good ? C.flow : C.stop;
+          return (
+            <g key={i}>
+              <T x={x0} y={y - 6} size={ph ? 11 : 13} weight={500} mono={false} track={false}>{r.label}</T>
+              <rect x={r2(Math.min(zx, zx + w))} y={y + 6} width={r2(Math.abs(w))} height={26} fill={good ? C.flowW : C.stopW} stroke={col} />
+              <line x1={r2(zx + r.lo * scale)} x2={r2(zx + r.hi * scale)} y1={y + 19} y2={y + 19} stroke={C.ink} opacity={k} />
+              <T x={r2(r.pp < 0 ? zx + r.lo * scale - 10 : zx + r.hi * scale + 10)} y={y + 25} textAnchor={r.pp < 0 ? "end" : "start"} size={ph ? 13 : 16} weight={500} fill={col} opacity={k}>{`${r.pp > 0 ? "+" : ""}${r.pp} pp`}</T>
+              {!ph && <T x={x1} y={y - 6} textAnchor="end" size={10} fill={C.mute}>{`OTHER TENDERS: ${fmtPct(r.base)}`}</T>}
+            </g>
+          );
+        })}
+      </g>
+    </Stage>
+  );
+}
+
+/* ------------------------------------------------------------------ 07 · Polish procurement plans: early feasibility test */
+export function PlansEarly({ clock, bars }: { clock: Clock; bars: Bar[] }) {
+  const ph = usePhone();
+  const t = useT(clock, 8, 6.5);
+  const fade = 1 - seg(t, 7.4, 7.9);
+  const { x0 } = W(ph);
+  return (
+    <Stage label={`Early feasibility test, Polish procurement plans: ${bars.map((b) => `${b.label}: ${b.text}`).join(". ")}. Early test, in progress.`}>
+      <g opacity={fade}>
+        <T x={x0} y={ph ? 34 : 44} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "New buyer + category pairs with a TED call" : "New buyer + category pairs that got a TED call"}</T>
+        <T x={x0} y={ph ? 58 : 70} size={11} fill={C.ink2}>EARLY TEST · IN PROGRESS · NOT YET IN THE SCORE</T>
+        <Bars t={t} bars={bars} max={0.35} y0={ph ? 130 : 170} rowH={ph ? 80 : 90} labelW={250} ph={ph} />
       </g>
     </Stage>
   );
