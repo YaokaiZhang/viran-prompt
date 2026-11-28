@@ -1,0 +1,145 @@
+{
+  "generated": null,
+  "trained_through": null,
+  "_definition": "FIXTURE – replaced by pipeline. Holds only the numbers from the ML review; nulls and empty lists are not measured yet.",
+  "protocol": {
+    "archive": {
+      "cutoffs": [],
+      "scored_months": null,
+      "pairs_per_month": null,
+      "base_rate": null,
+      "sampled": null,
+      "note": "Walk-forward test on the TED archive 2017–2025 for the dataset's buyers: at each cut-off the model sees only earlier notices and scores (buyer, CPV division) pairs for a later month."
+    },
+    "ted2026": {
+      "buyers": null,
+      "cutoffs": [],
+      "ceiling": null,
+      "note": "Out-of-time check on 2026, scored against complete TED labels."
+    }
+  },
+  "features": [],
+  "intercept": null,
+  "methods": {
+    "archive": [
+      {
+        "key": "model",
+        "label": "Drawdown model",
+        "ap": 0.372,
+        "p_at_20": 0.91,
+        "p_at_100": null,
+        "p_at_500": null,
+        "recall_at_2000": null,
+        "brier_skill": null
+      },
+      {
+        "key": "rules",
+        "label": "Current rules",
+        "ap": 0.144,
+        "p_at_20": 0.37,
+        "p_at_100": null,
+        "p_at_500": null,
+        "recall_at_2000": null,
+        "brier_skill": null
+      }
+    ],
+    "ted2026": [
+      {
+        "key": "model",
+        "label": "Drawdown model",
+        "ap": 0.365,
+        "p_at_20": 0.97,
+        "p_at_100": null,
+        "p_at_500": null,
+        "recall_at_2000": null,
+        "brier_skill": null
+      }
+    ]
+  },
+  "tiers": [
+    {
+      "key": "likely",
+      "threshold": 0.5,
+      "precision": 0.65,
+      "recall": 0.15,
+      "flags_per_month": null
+    },
+    {
+      "key": "watch",
+      "threshold": 0.2,
+      "precision": 0.36,
+      "recall": 0.36,
+      "flags_per_month": null
+    }
+  ],
+  "pr_curve": [
+    {
+      "threshold": 0.2,
+      "precision": 0.36,
+      "recall": 0.36,
+      "flags": null,
+      "fp": null,
+      "fn": null
+    },
+    {
+      "threshold": 0.5,
+      "precision": 0.65,
+      "recall": 0.15,
+      "flags": null,
+      "fp": null,
+      "fn": null
+    }
+  ],
+  "calibration": [],
+  "ablation": [],
+  "segments": [],
+  "cold_start": {
+    "p_at_500": 0.028,
+    "ap": null,
+    "base_rate": null,
+    "verdict": "New divisions and new buyers are not alert-worthy."
+  },
+  "market": null,
+  "tested_sources": [
+    {
+      "key": "eib",
+      "label": "EIB loans",
+      "verdict": "not found",
+      "detail": "101 borrowers: calls after a signed loan vs matched controls, ratio 0.77 (95% CI 0.51–1.15). No lift."
+    },
+    {
+      "key": "cohesion",
+      "label": "EU cohesion projects",
+      "verdict": "not found",
+      "detail": "No step in calls when a project starts."
+    },
+    {
+      "key": "rrf",
+      "label": "EU recovery fund payment gap",
+      "verdict": "not found",
+      "detail": "Countries further behind on payments do not publish more EU-funded calls (r ≈ −0.02)."
+    },
+    {
+      "key": "seasonality",
+      "label": "Seasonality",
+      "verdict": "not found",
+      "detail": "Calls follow the calendar in country totals only; it adds nothing for a single buyer and category."
+    },
+    {
+      "key": "year_end",
+      "label": "Year-end spending rush",
+      "verdict": "not found",
+      "detail": "No December rush in calls (October peak +18%, January −28%). Contract awards do rise 15% in December; the UK, whose year ends in March, shows no such rise."
+    },
+    {
+      "key": "cold_start",
+      "label": "New categories and new buyers",
+      "verdict": "not found",
+      "detail": "Too rare to flag: 2.8% of the top 500 such flags came true."
+    }
+  ],
+  "dataset_labels": {
+    "coverage_share": 0.033,
+    "note": "The provided dataset holds about 3.3% of its buyers' calls in the TED archive, so a flag that came true usually looks like a miss there."
+  }
+}

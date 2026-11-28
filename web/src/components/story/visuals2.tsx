@@ -4,7 +4,7 @@ import { Stage, T, C, usePhone } from "./Stage";
 import { seg, sm, lerp, easeInOut, easeOut } from "@/lib/motion";
 import { useLoopClock, useReducedMotion } from "@/lib/hooks";
 import type { Clock } from "./Chapter";
-import backtest from "@/data/backtest.json";
+import { MODEL, modelRow, rulesRow, type MethodScore } from "@/data/model";
 import { FACTS } from "@/data/facts";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -104,99 +104,67 @@ export function ElectionClock({ clock }: { clock: Clock }) {
   );
 }
 
-/* ------------------------------------------------------------------ 08 · proof: a rolling cut-off, scored month by month (real backtest values) */
-const MONTHS = ["DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV"];
-const FIRST_CUT = 3; // 1 Mar 2026
-const STEPS = 6; // cut-offs Mar..Aug, scored months Jun..Nov
-const LEAD = 3;
-
-export function ProofLoop({ clock }: { clock: Clock }) {
+/* ------------------------------------------------------------------ 08 · proof: the measured model (model.json) as unit squares */
+type Row = { label: string; v: number | null; ours: boolean };
+export function ModelScore({ clock }: { clock: Clock }) {
   const ph = usePhone();
-  const t = useT(clock, 12.4, 10.5);
-  const fade = 1 - seg(t, 11.6, 12.3);
-  const monthly = backtest.monthly as { month: string; cutoff: string; drawdown_precision: number | null; baseline_precision: number | null }[];
-  const G = ph
-    ? { x0: 16, x1: 384, bar: 96, bh: 24, chart: { y: 250, h: 230 } }
-    : { x0: 40, x1: 760, bar: 112, bh: 32, chart: { y: 286, h: 280 } };
-  const mw = (G.x1 - G.x0) / 12;
-  const mx = (i: number) => G.x0 + i * mw;
-  const intro = easeOut(seg(t, 0.1, 0.8));
-  // the cut-off steps forward one month at a time
-  const stepT = (t - 1.0) / 1.15;
-  const step = Math.max(0, Math.min(STEPS - 1, Math.floor(stepT)));
-  const within = easeInOut(seg(stepT - step, 0, 0.35));
-  const move = stepT >= 0 && step < STEPS - 1 ? easeInOut(seg(stepT - step, 0.65, 1)) : 0;
-  const cutPos = FIRST_CUT + (stepT < 0 ? 0 : step + move);
-  const k = Math.floor(cutPos + 1e-6);
-  const xc = mx(cutPos);
-  const scored = Math.min(STEPS - 1, step); // index into monthly
-  const xs = mx(k + LEAD);
-  const C0 = G.chart, cy0 = C0.y + 56, cy1 = C0.y + C0.h - 64;
-  // share of that month's flags that came true, in % with one decimal (same rounding as /proof)
-  const pc = (v: number | null) => (v == null ? null : Math.round(v * 1000) / 10);
-  const dd = monthly.map((m) => pc(m.drawdown_precision)), bl = monthly.map((m) => pc(m.baseline_precision));
-  const measured = dd.some((v) => v != null);
-  // y scale: 0 .. a round 5% step above the highest measured value (100% before results exist)
-  const top = measured ? Math.ceil((Math.max(...[...dd, ...bl].map((v) => v ?? 0)) * 1.05) / 5) * 5 : 100;
-  const yv = (v: number) => cy1 - (cy1 - cy0) * (v / top);
-  const xl = mx(FIRST_CUT + LEAD) - 12;
-  const line = (vals: (number | null)[]) => vals.map((v, i) => (v == null || i > scored ? null : `${r2(mx(FIRST_CUT + LEAD + i) + mw / 2)},${r2(yv(v))}`)).filter(Boolean).join(" ");
+  const t = useT(clock, 9.5, 8);
+  const fade = 1 - seg(t, 8.8, 9.4);
+  const rows = (ms: MethodScore[] | null): Row[] => {
+    const m = modelRow(ms), r = rulesRow(ms);
+    const rest = (ms ?? []).filter((x) => x !== m && x !== r).slice(0, 1);
+    return [m, r, ...rest].filter((x): x is MethodScore => !!x).map((x) => ({ label: x.label, v: x.p_at_20, ours: x === m }));
+  };
+  const groups = [
+    { title: ph ? "ARCHIVE YEARS" : "ARCHIVE YEARS · WALK-FORWARD", rows: rows(MODEL.methods.archive) },
+    { title: ph ? "2026 CHECK" : "2026 · COMPLETE EU JOURNAL RECORDS", rows: rows(MODEL.methods.ted2026) },
+  ].filter((g) => g.rows.length);
+  const likely = MODEL.tiers.find((x) => x.key === "likely");
+  const G = ph ? { x0: 16, sq: 15.5, gap: 2.5, y0: 64, rowH: 60, labelW: 0, groupGap: 40 } : { x0: 40, sq: 19, gap: 4, y0: 92, rowH: 62, labelW: 200, groupGap: 44 };
+  const sqX = (j: number) => G.x0 + G.labelW + j * (G.sq + G.gap);
+  let y = G.y0;
+  let n = 0; // running row index, for the stagger
+  const pctS = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+  const label = groups.map((g) => `${g.title}: ${g.rows.map((r) => `${r.label} ${r.v == null ? "not measured" : `${Math.round(r.v * 20)} of 20`}`).join(", ")}`).join(". ");
   return (
-    <Stage label={`A rolling test. At each cut-off Drawdown only sees data up to that date. Tenders published ${LEAD} months later are scored, then the cut-off moves forward one month and Drawdown re-weights its signals from what it got wrong. Scored months: ${monthly[0].month} to ${monthly[STEPS - 1].month}. ${measured ? `Share of flags that came true each month: Drawdown ${dd.map((v) => v?.toFixed(1)).join("%, ")}%; repeat-buyer guess ${bl.map((v) => v?.toFixed(1)).join("%, ")}%. The last month is partial.` : "Results are not in yet."}`}>
+    <Stage label={`Of the 20 buyer and category pairs ranked highest each month, how many published a call that month. ${label}.${likely ? ` Likely alerts: ${pctS(likely.precision)} came true, catching ${pctS(likely.recall)} of calls.` : ""}`}>
       <g opacity={fade}>
-        <g opacity={intro}>
-          <T x={G.x0} y={G.bar - 14} size={ph ? 10 : 12} weight={500}>{ph ? "SEEN" : "WHAT DRAWDOWN HAS SEEN"}</T>
-          <T x={G.x1} y={G.bar - 14} textAnchor="end" size={ph ? 10 : 12} weight={500} fill={C.ink2}>{ph ? "HIDDEN" : "HIDDEN FROM IT"}</T>
-          <rect x={G.x0} y={G.bar} width={r2(xc - G.x0)} height={G.bh} fill={C.ink} />
-          <rect x={r2(xc)} y={G.bar} width={r2(G.x1 - xc)} height={G.bh} fill="url(#hatch-wait)" stroke={C.ghost} strokeDasharray="4 3" />
-          {MONTHS.map((m, i) => (ph && i % 2 === 1 ? null : (
-            <T key={m} x={r2(mx(i) + mw / 2)} y={G.bar + G.bh + 18} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.mute}>{m}</T>
-          )))}
-          {/* the month being scored, 3 months past the cut-off */}
-          {stepT >= 0 && (
-            <g opacity={within}>
-              <rect x={r2(xs + 2)} y={G.bar + 2} width={r2(mw - 4)} height={G.bh - 4} fill="none" stroke={C.flowB} strokeWidth={2.5} />
-              <path d={`M${r2(xc)} ${G.bar + G.bh + 30} H${r2(xs + mw / 2)} V${G.bar + G.bh + 24}`} fill="none" stroke={C.flow} strokeWidth={1.2} strokeDasharray="3 3" />
-              <T x={r2((xc + xs + mw / 2) / 2)} y={G.bar + G.bh + 46} textAnchor="middle" size={ph ? 9 : 10.5} fill={C.flow}>{`${LEAD} MONTHS AHEAD`}</T>
+        <T x={G.x0} y={ph ? 24 : 40} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? "Top 20 pairs a month: how many published" : "Of the 20 pairs ranked highest each month, how many published a call"}</T>
+        {groups.map((g, gi) => {
+          const gy = y;
+          y += 22 + g.rows.length * G.rowH + G.groupGap;
+          return (
+            <g key={gi} opacity={easeOut(seg(t, 0.2 + gi * 0.3, 0.8 + gi * 0.3))}>
+              <T x={G.x0} y={gy} size={11} fill={C.ink2}>{g.title}</T>
+              <line x1={G.x0} x2={ph ? 384 : 760} y1={gy + 8} y2={gy + 8} stroke={C.ink} strokeWidth={1} />
+              {g.rows.map((r, ri) => {
+                const ry = gy + 22 + ri * G.rowH + (ph ? 22 : 0);
+                const count = r.v == null ? 0 : Math.round(r.v * 20);
+                const start = 0.8 + (n++) * 0.55;
+                const shown = Math.floor(count * easeInOut(seg(t, start, start + 1.4)));
+                const col = r.ours ? C.flow : C.ink2;
+                return (
+                  <g key={ri}>
+                    <T x={G.x0} y={ph ? ry - 8 : ry + G.sq / 2 + 4} size={ph ? 10 : 12} weight={r.ours ? 500 : 400} fill={r.ours ? C.ink : C.ink2} mono={false} track={false}>{r.label}</T>
+                    {Array.from({ length: 20 }, (_, j) => (
+                      <rect key={j} x={r2(sqX(j))} y={ry} width={G.sq} height={G.sq}
+                        fill={j < shown ? col : r.v == null ? "url(#hatch-wait)" : "#fff"} stroke={j < shown ? col : C.ghost} strokeWidth={1}
+                        strokeDasharray={r.v == null ? "3 2" : undefined} />
+                    ))}
+                    <T x={ph ? 384 : 760} y={ph ? ry - 8 : ry + G.sq / 2 + 5} textAnchor="end" size={ph ? 11 : 14} weight={500} fill={r.ours ? C.flow : C.ink2}>{r.v == null ? "—" : `${shown}/20`}</T>
+                  </g>
+                );
+              })}
             </g>
-          )}
-          <line x1={r2(xc)} x2={r2(xc)} y1={G.bar - 6} y2={G.bar + G.bh + 30} stroke={C.stop} strokeWidth={2} />
-          <T x={r2(xc)} y={G.bar - 44} textAnchor="middle" size={ph ? 10 : 12} weight={500} fill={C.stop}>{`CUT-OFF · ${monthly[Math.min(STEPS - 1, Math.max(0, k - FIRST_CUT))].cutoff.toUpperCase()}`}</T>
-        </g>
-
-        {/* the score, month by month: deliberate empty slots until measured */}
-        <g opacity={easeOut(seg(t, 0.6, 1.2))}>
-          <rect x={G.x0} y={C0.y} width={G.x1 - G.x0} height={C0.h} fill="#fff" stroke={C.ink} strokeWidth={1.2} />
-          <T x={G.x0 + 18} y={C0.y + 30} size={ph ? 12 : 15} weight={500} mono={false} track={false}>{ph ? `Flags that came true` : `Each month: share of flags that came true (≥ ${LEAD} months ahead)`}</T>
-          <T x={G.x0 + 18} y={C0.y + C0.h - 16} size={10.5} fill={C.ink2}>{ph ? "THEN IT RE-WEIGHTS ITS SIGNALS" : "AFTER EACH MONTH IT RE-WEIGHTS ITS SIGNALS FROM WHAT IT MISSED, THEN THE CUT-OFF MOVES ON"}</T>
-          {!measured && !ph && <>
-            <T x={G.x0 + 18} y={cy0 + 10} size={11} fill={C.ink2}>RESULTS NOT IN YET</T>
-            <T x={G.x0 + 18} y={cy0 + 28} size={10.5} fill={C.mute}>NO NUMBER UNTIL IT IS MEASURED</T>
-          </>}
-          <T x={xl} y={cy0 + 4} textAnchor="end" size={10} fill={C.mute}>{`${top}%`}</T>
-          <T x={xl} y={cy1 + 4} textAnchor="end" size={10} fill={C.mute}>0%</T>
-          {measured && dd[0] != null && bl[0] != null && stepT >= 0 && <>
-            <T x={xl} y={r2(yv(dd[0]) + 4)} textAnchor="end" size={ph ? 9 : 10.5} weight={500}>{ph ? "DRAWDOWN" : `DRAWDOWN ${dd[0].toFixed(1)}%`}</T>
-            <T x={xl} y={r2(yv(bl[0]) + 4)} textAnchor="end" size={ph ? 9 : 10.5} fill={C.ink2}>{ph ? "GUESS" : `REPEAT-BUYER GUESS ${bl[0].toFixed(1)}%`}</T>
-          </>}
-          {monthly.map((m, i) => {
-            const x = mx(FIRST_CUT + LEAD + i);
-            const on = stepT >= 0 && i <= scored;
-            const empty = m.drawdown_precision == null;
-            return (
-              <g key={m.month}>
-                <rect x={r2(x + 4)} y={cy0} width={r2(mw - 8)} height={cy1 - cy0} fill={empty ? "url(#hatch-wait)" : "none"} stroke={on ? C.ink2 : C.ghost} strokeDasharray="4 3" opacity={on ? 1 : 0.5} />
-                <T x={r2(x + mw / 2)} y={cy1 + 16} textAnchor="middle" size={ph ? 9 : 10.5} fill={on ? C.ink : C.mute}>{MONTHS[FIRST_CUT + LEAD + i]}</T>
-                {measured && i === STEPS - 1 && <T x={r2(x + mw / 2)} y={cy1 + 29} textAnchor="middle" size={9} fill={C.mute}>PARTIAL</T>}
-              </g>
-            );
-          })}
-          {line(bl) && <polyline points={line(bl)} fill="none" stroke={C.ghost} strokeWidth={2} />}
-          {line(dd) && <polyline points={line(dd)} fill="none" stroke={C.ink} strokeWidth={2.5} />}
-          {[bl, dd].map((vals, j) => vals.map((v, i) => (v == null || stepT < 0 || i > scored ? null : (
-            <circle key={`${j}-${i}`} cx={r2(mx(FIRST_CUT + LEAD + i) + mw / 2)} cy={r2(yv(v))} r={j ? 3.5 : 3} fill={j ? C.ink : C.ghost} />
-          ))))}
-        </g>
+          );
+        })}
+        {likely && (
+          <g opacity={easeOut(seg(t, 4.2, 4.9))}>
+            <rect x={G.x0} y={y - 18} width={ph ? 368 : 720} height={ph ? 62 : 52} fill={C.flowW} stroke={C.flow} strokeWidth={1} />
+            <T x={G.x0 + 14} y={y + (ph ? 4 : 6)} size={ph ? 10 : 12} weight={500} fill={C.flow}>{`"LIKELY" ALERTS · CHANCE ≥ ${likely.threshold}`}</T>
+            <T x={G.x0 + 14} y={y + (ph ? 28 : 24)} size={ph ? 10 : 11} fill={C.ink2}>{`${pctS(likely.precision)} CAME TRUE · CATCH ${pctS(likely.recall)} OF ALL CALLS`}</T>
+          </g>
+        )}
       </g>
     </Stage>
   );

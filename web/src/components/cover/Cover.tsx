@@ -147,7 +147,7 @@ export function Cover() {
       {/* call to action: the big button opens the product; the story is one quiet step away */}
       <div className="absolute right-4 bottom-10 left-4 flex flex-col items-end md:right-12 md:bottom-[84px]">
         <p className="cover-fade t-body mb-3 text-right text-ink max-md:max-w-[40ch] max-md:text-[13px] max-md:leading-snug md:mb-4 md:whitespace-nowrap" style={{ ["--d" as string]: "640ms" }}>
-          For suppliers: tenders months before they are published, ranked by the € you can expect to win.
+          For suppliers: the buyers likely to tender next, ranked by the € you can expect to win.
         </p>
         <Link
           href="/app"

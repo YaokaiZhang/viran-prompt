@@ -4,7 +4,7 @@ import { Sheet } from "@/components/shared/Sheet";
 import { Jar } from "@/components/shared/Vessel";
 import { seg, sm, lerp, easeInOut, easeOut, easeDrain } from "@/lib/motion";
 import { rungs, isFilled, profile, LIP } from "@/lib/vessel";
-import { BOOK_ROWS, BOOK_SHUFFLE, CASCADE, CLIFF_AGG, CLIFF_STOPS, SIGNAL_LABEL } from "@/data/sim";
+import { BOOK_ROWS, BOOK_SHUFFLE, CASCADE, CLIFF_AGG, SIGNAL_LABEL } from "@/data/sim";
 import { FACTS } from "@/data/facts";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -122,7 +122,7 @@ export function CliffBars({ p }: { p: number }) {
   const xAug = x(8) + bw + (step - bw) / 2, xDec = x(12) + bw + (step - bw) / 2;
   const top = ph ? 110 : 90;
   return (
-    <Stage label="Tender volume rises until 31 August 2026 and falls to near zero after 31 December 2026, when the EU recovery money stops.">
+    <Stage label="Illustration, not data: what a deadline rush would look like, tender volume rising until 31 August 2026 and falling after 31 December 2026. The real calls show no such rush so far.">
       {CLIFF_AGG.map((v, i) => {
         const g = easeOut(seg(p, i * 0.035, i * 0.035 + 0.08));
         const post = i >= 13;
@@ -148,8 +148,8 @@ export function CliffBars({ p }: { p: number }) {
       <T x={x(15) + bw} y={r2(base + drop + 26)} textAnchor="end" fill={C.ink2} size={11}>MAR 27</T>
       <g opacity={seg(p, 0.8, 0.9)}>
         {ph
-          ? <T x={16} y={200} fill={C.stop} weight={500}>⊘ {CLIFF_STOPS.length} STOP ALERTS</T>
-          : <T x={xDec + 12} y={base - 90} fill={C.stop} weight={500}>⊘ {CLIFF_STOPS.length} STOP ALERTS</T>}
+          ? <T x={16} y={200} fill={C.ink2} weight={500}>ILLUSTRATION · NOT DATA</T>
+          : <T x={xDec + 12} y={base - 90} fill={C.ink2} weight={500}>ILLUSTRATION · NOT SEEN IN THE DATA</T>}
       </g>
     </Stage>
   );
@@ -171,7 +171,7 @@ export function LoanToTenders({ p }: { p: number }) {
   const sw = ph ? 20 : 26, sh = ph ? 26 : 34;
   const spoutY = G.pot.bottom + 10;
   return (
-    <Stage label="Real case: the EIB loan to Tallinn, about €100 million, signed 23 December 2021, fills a pot; the loans signal puts its tenders 6 to 24 months later, June 2022 to December 2023.">
+    <Stage label="Real loan: the EIB loan to Tallinn, about €100 million, signed 23 December 2021, fills a pot. We expected tenders 6 to 24 months later, June 2022 to December 2023; tested across many borrowers, a loan did not predict when the next call came.">
       <g opacity={e} transform={`translate(0 ${r2((1 - e) * 40)})`}>
         <rect x={K.x} y={K.y - (ph ? 34 : 34)} width={ph ? 186 : 170} height={ph ? 26 : 22} fill="#fff" stroke={C.ink} strokeWidth={1} />
         <T x={K.x + 8} y={K.y - (ph ? 16 : 18)} size={11}>REAL · EIB PROJECT</T>
@@ -202,6 +202,7 @@ export function LoanToTenders({ p }: { p: number }) {
         {!ph && <T x={G.xm(0)} y={G.axis + 28} size={11}>DEC 21</T>}
         <T x={G.xm(6)} y={G.axis + 28} fill={C.flow} size={11}>JUN 22</T>
         <T x={G.xm(24)} y={G.axis + 28} textAnchor="end" fill={C.flow} size={11}>DEC 23</T>
+        <T x={G.xm(6) + 8} y={G.axis - (ph ? 80 : 100) + 18} fill={C.ink2} size={10.5}>{ph ? "EXPECTED · NOT SEEN" : "EXPECTED WINDOW · NOT SEEN IN CALL TIMING"}</T>
       </g>
       {sheetsAt.map((m, i) => {
         const kk = easeInOut(seg(p, starts[i], starts[i] + 0.07));

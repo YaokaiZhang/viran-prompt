@@ -11,11 +11,11 @@ export const SIMULATED = true;
 
 export type SignalKey = "CLIFF" | "LOANS" | "CAP" | "ELECTION" | "COPY";
 export const SIGNALS: { key: SignalKey; label: string; name: string; tip: string }[] = [
-  { key: "CLIFF", label: "EU deadline", name: "EU money deadline", tip: "EU recovery fund money must be paid out by 31 Dec 2026: late spenders rush to tender, then stop." },
-  { key: "LOANS", label: "Bank loan", name: "Follow the loans", tip: "A signed European Investment Bank loan to a public buyer means tenders 6-24 months later." },
-  { key: "CAP", label: "Spend limit", name: "Contract limit runs out", tip: "Every multi-year contract states a spending limit (EU court ruling, 2021). Once it is used up, the buyer must re-tender." },
-  { key: "ELECTION", label: "New council", name: "Election clock", tip: "New councils (French elections, Mar 2026) buy in order: studies first, then their investment plan." },
-  { key: "COPY", label: "Neighbours", name: "Buyers copy buyers", tip: "A neighbouring buyer bought this and it worked; peers follow within 6-18 months." },
+  { key: "CLIFF", label: "EU deadline", name: "EU money deadline", tip: "EU recovery fund money must be paid out by 31 Dec 2026. An idea, not a proven signal: so far no rush to tender shows in the EU journal's calls." },
+  { key: "LOANS", label: "Bank loan", name: "Follow the loans", tip: "A signed European Investment Bank loan to a public buyer. We expected tenders 6-24 months later; tested on the archive, a loan does not predict the timing of the buyer's next call." },
+  { key: "CAP", label: "Spend limit", name: "Contract limit runs out", tip: "Every multi-year contract states a spending limit (EU court ruling, 2021). Once it is used up, the buyer must re-tender. An idea, not yet tested." },
+  { key: "ELECTION", label: "New council", name: "Election clock", tip: "New councils (French elections, Mar 2026) may buy studies first, then their investment plan. An idea, not yet tested." },
+  { key: "COPY", label: "Neighbours", name: "Buyers copy buyers", tip: "A neighbouring buyer bought this; peers may follow within 6-18 months. An idea, not yet tested." },
 ];
 export const SIGNAL_LABEL: Record<SignalKey, string> = Object.fromEntries(SIGNALS.map((s) => [s.key, s.label])) as Record<SignalKey, string>;
 export const SIGNAL_TIP: Record<SignalKey, string> = Object.fromEntries(SIGNALS.map((s) => [s.key, s.tip])) as Record<SignalKey, string>;
@@ -23,11 +23,11 @@ export const SIGNAL_TIP: Record<SignalKey, string> = Object.fromEntries(SIGNALS.
 /** One-line definitions for the in-product key and tooltips (plain words only). */
 export const GLOSSARY: Record<string, string> = {
   "EXPECTED €": "The € you can expect to win: chance of tender × your win chance × contract value × your margin − cost of bidding.",
-  "EXPECTED LOSS": "Bidding here costs more than you can expect to win: the money behind the tender is gone.",
+  "EXPECTED LOSS": "Bidding here costs more than you can expect to win.",
   CHANCE: "Chance the tender is published in the predicted window.",
   "WIN CHANCE": "Your chance of winning it, from your past win rate in this category.",
   "PUBLISHED IN": "Months until the tender is expected to be published.",
-  "WHY NOW": "The money fact that triggered the alert.",
+  "WHY NOW": "The fact behind the alert.",
   "SPEND RATE": "How fast the fund is being spent, per month.",
   "EU RECOVERY FUND": "The EU's post-COVID recovery money (RRF). Every euro must be paid out by 31 Dec 2026.",
   "EIB LOAN": "A loan from the European Investment Bank, the EU's bank. It publishes public projects before it lends.",
