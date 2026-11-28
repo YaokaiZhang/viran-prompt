@@ -141,3 +141,45 @@ export type MetaFile = {
   caveats: string[];
   counts: { alerts: number; stops: number; cases: number; buyers: number };
 };
+
+/**
+ * EU Recovery and Resilience Facility progress per member state (web/pipeline/export_rrf.py,
+ * from the Commission's Recovery and Resilience Scoreboard). Public aggregates only.
+ * Country codes follow TED / cliff.json (EU codes: Greece = EL). Shares are 0..1.
+ */
+export type RrfCountry = {
+  code: string;
+  name: string;
+  allocation_eur: number; // grants + loans
+  disbursed_eur: number; // net payments incl. pre-financing
+  disbursed_share: number;
+  milestones_fulfilled: number; // milestones + targets assessed fulfilled
+  milestones_total: number;
+  fulfilled_share: number;
+  pending_requests: number; // payment requests submitted, not yet paid
+  pending_requested_eur: number;
+  last_payment_date: string | null;
+  ted_calls: number | null; // this dataset's TED calls since Dec 2025 (null = none in the sample)
+  ted_eu_funded: number | null;
+  ted_eu_share: number | null;
+};
+export type RrfGroupMonth = { month: string; calls: number; eu_funded: number; eu_share: number | null };
+export type RrfFile = {
+  _definition: string;
+  as_of: string;
+  source: { name: string; url: string };
+  eu: {
+    allocation_eur: number; disbursed_eur: number; disbursed_share: number; unpaid_eur: number;
+    milestones_fulfilled: number; milestones_total: number; fulfilled_share: number;
+  };
+  ted_link: {
+    _definition: string;
+    min_calls: number;
+    countries: number; // countries in the correlation
+    r: number | null; // Pearson r: share paid vs EU-funded share of TED calls
+    behind_codes: string[]; // paid share below the EU-wide share
+    behind_monthly: RrfGroupMonth[];
+    rest_monthly: RrfGroupMonth[];
+  };
+  countries: RrfCountry[]; // sorted: furthest behind first
+};

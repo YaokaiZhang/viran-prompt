@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { RealBadge, SimulatedBadge } from "@/components/shared/bits";
+import { RealBadge } from "@/components/shared/bits";
 import { VesselGlyph } from "@/components/shared/Vessel";
 
 const NAV = [
@@ -63,9 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          {path.startsWith("/cliff")
-            ? <SimulatedBadge />
-            : path === "/ledger/tallinn"
+          {path === "/ledger/tallinn"
               ? <span className="t-meta inline-flex h-6 items-center border border-ink px-2 text-ink">Real case</span>
               : <RealBadge />}
         </div>

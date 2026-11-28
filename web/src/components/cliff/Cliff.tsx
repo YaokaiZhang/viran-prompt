@@ -1,132 +1,184 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { CLIFF_AGG, CLIFF_AUG, CLIFF_DEC, CLIFF_JUN, CLIFF_LAST_DATA, CLIFF_MONTHS, CLIFF_STOPS, COUNTRIES, type Country, type CountryStatus, type Stop } from "@/data/sim";
+import { useMemo, useState } from "react";
+import { REAL_CLIFF, REAL_RRF, type RrfCountry, type RrfGroupMonth } from "@/data/real";
 import { FACTS } from "@/data/facts";
 import { PageHeader } from "@/components/app/AppShell";
-import { SignalTags } from "@/components/shared/Signal";
-import { eur } from "@/lib/motion";
-import { EmptyState } from "@/components/shared/bits";
+import { fmtDate } from "@/lib/real";
+import { useWidth } from "@/lib/hooks";
 import { Legend } from "@/components/shared/Term";
-import { useReducedMotion, useWidth } from "@/lib/hooks";
 
-type Mode = "SURGE" | "CLIFF";
-const YEAR = ["2025", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2026", "2027", "2027", "2027"];
-const monthName = (i: number) => `${CLIFF_MONTHS[i]} ${YEAR[i]}`;
-const times = (v: number) => `${v.toFixed(1)}× normal`;
+const RRF = REAL_RRF;
+const LINK = RRF.ted_link;
+const EU_SHARE = RRF.eu.disbursed_share;
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const MON_LC = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FEW_CALLS = 100;
 
-/** Hero: monthly tender volume with a baseline that literally steps down at 31 Dec 2026. */
-function CliffEdge({ mode }: { mode: Mode }) {
-  const reduced = useReducedMotion();
+const bn = (v: number) => `€${(v / 1e9).toFixed(1)}bn`;
+const money = (v: number) => (v >= 1e9 ? bn(v) : `€${Math.round(v / 1e6).toLocaleString("en-GB")}M`);
+const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
+const monthLabel = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${MON_LC[m - 1]} ${y}`; };
+const addMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); const k = y * 12 + m - 1 + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`; };
+
+/* Months shown in the hero: the TED data months, then through Mar 2027 (after the deadline, nothing to measure yet). */
+const DATA_MONTHS = REAL_CLIFF.months;
+const LAST_DATA = DATA_MONTHS[DATA_MONTHS.length - 1];
+const SLOTS = Array.from({ length: 16 }, (_, i) => addMonth(DATA_MONTHS[0], i));
+const IDX_AUG = SLOTS.indexOf("2026-08");
+const IDX_DEC = SLOTS.indexOf("2026-12");
+const groupAt = (g: RrfGroupMonth[], m: string) => g.find((x) => x.month === m) ?? null;
+
+/** Laggard figures quoted in the text, read from the data (not typed in). */
+const BEHIND_JUN = groupAt(LINK.behind_monthly, "2026-06");
+const BEHIND_OCT = groupAt(LINK.behind_monthly, "2026-10");
+const BEHIND_FULL = LINK.behind_monthly.filter((m) => m.month !== LAST_DATA && m.calls >= FEW_CALLS && m.eu_share !== null);
+const BEHIND_PEAK = BEHIND_FULL.reduce((a, b) => ((b.eu_share ?? 0) > (a.eu_share ?? 0) ? b : a), BEHIND_FULL[0]);
+const R_TEXT = LINK.r === null ? "n/a" : LINK.r.toFixed(2).replace("-", "−");
+
+/** Hero: EU-funded share of our TED calls per month, countries behind vs the rest, with the real deadline. */
+/** Below the EU-wide paid share at the 1-decimal % shown on the page (avoids 80.0% vs 80.0% being 'below'). */
+const isBehind = (share: number) => Math.round(share * 1000) < Math.round(EU_SHARE * 1000);
+
+function ShareByMonth() {
   const { ref, w: mw } = useWidth<HTMLDivElement>(1200);
   const w = Math.max(320, mw);
-  const H = 284, base = 250, maxH = 200, padL = 14, padR = 4;
+  const H = 300, base = 252, top = 34, padL = 40, padR = 4;
+  const max = 0.35;
+  const step = (w - padL - padR) / SLOTS.length;
+  const bw = Math.max(4, step * 0.3);
+  const xs = (i: number) => padL + i * step;
+  const y = (v: number) => base - (Math.min(v, max) / max) * (base - top);
+  const edgeX = xs(IDX_DEC + 1);
+  const augX = xs(IDX_AUG + 1);
   const [hov, setHov] = useState<number | null>(null);
-  const step = (w - padL - padR) / 16;
-  const bw = Math.max(6, step * 0.62);
-  const x = (i: number) => padL + i * step + (step - bw) / 2;
-  const edgeX = padL + (CLIFF_DEC + 1) * step;
-  const augX = padL + (CLIFF_AUG + 1) * step;
-  const [grown, setGrown] = useState(false);
-  const [snapped, setSnapped] = useState(false);
-  useEffect(() => {
-    if (reduced) { setGrown(true); setSnapped(true); return; }
-    const a = requestAnimationFrame(() => requestAnimationFrame(() => setGrown(true)));
-    const t = setTimeout(() => setSnapped(true), 16 * 25 + 520);
-    return () => { cancelAnimationFrame(a); clearTimeout(t); };
-  }, [reduced]);
-  const d = 0;
+  const hm = hov !== null ? SLOTS[hov] : null;
+  const hb = hm ? groupAt(LINK.behind_monthly, hm) : null;
+  const hr = hm ? groupAt(LINK.rest_monthly, hm) : null;
+  const bar = (g: RrfGroupMonth | null, x: number, tone: "stop" | "ink", m: string) => {
+    if (!g || g.eu_share === null) return null;
+    const faded = g.calls < FEW_CALLS;
+    const partial = m === LAST_DATA;
+    const fill = tone === "stop" ? "#D23A1E" : "#3A3A3A";
+    return <rect x={x} y={y(g.eu_share)} width={bw} height={base - y(g.eu_share)} fill={partial ? "#fff" : fill} stroke={partial ? fill : "none"} strokeDasharray={partial ? "3 2" : undefined} opacity={faded ? 0.35 : 1} />;
+  };
   return (
     <div ref={ref} className="relative w-full" onMouseLeave={() => setHov(null)}>
-      <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} className={snapped && !reduced ? "jolt" : ""} role="img"
-        aria-label="Bars rise until 31 August 2026 and fall to near zero after 31 December 2026; the baseline steps down at the deadline.">
-        <rect x={edgeX} y={0} width={w - edgeX} height={base} fill={mode === "CLIFF" ? "#FBE9E5" : "transparent"} style={{ transition: "fill 240ms" }} />
-        {CLIFF_AGG.map((v, i) => {
-          const post = i > CLIFF_DEC;
-          const forecast = i > CLIFF_LAST_DATA;
-          const h = v * maxH;
-          const b = post ? base + d : base;
-          const dim = (mode === "SURGE" && post) || (mode === "CLIFF" && !post);
-          const fill = post ? "url(#hatch-stop)" : forecast ? "#fff" : mode === "SURGE" && i >= CLIFF_JUN ? "#1DBF73" : "#C9C9C9";
+      <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img"
+        aria-label={`EU-funded share of TED calls per month, ${monthLabel(DATA_MONTHS[0])} to ${monthLabel(LAST_DATA)}: countries behind on recovery payments versus the rest. No rise before the 31 December 2026 deadline; months after it cannot be measured yet.`}>
+        <rect x={edgeX} y={top - 14} width={w - edgeX} height={base - top + 14} fill="url(#hatch-wash)" />
+        <defs>
+          <pattern id="hatch-wash" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="#FBF4F2" /><line x1="0" y1="0" x2="0" y2="6" stroke="#F2C9C0" strokeWidth="1.5" />
+          </pattern>
+        </defs>
+        {[0, 0.1, 0.2, 0.3].map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#0A0A0A" : "#E4E4E4"} strokeWidth={t === 0 ? 1.5 : 1} />
+            <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" fill="#3A3A3A">{Math.round(t * 100)}%</text>
+          </g>
+        ))}
+        {hov !== null && <rect x={xs(hov)} y={top - 14} width={step} height={base - top + 14} fill="#0A0A0A" opacity={0.04} />}
+        {SLOTS.map((m, i) => {
+          const cx = xs(i) + step / 2;
           return (
-            <rect key={i} x={x(i)} y={b - h} width={bw} height={h}
-              fill={fill} stroke={post ? "#D23A1E" : forecast ? (mode === "CLIFF" ? "#8A8A8A" : "#0E8A57") : "none"} strokeDasharray={forecast ? "4 3" : undefined}
-              opacity={dim && post ? 0.45 : 1}
-              style={{ transformBox: "fill-box", transformOrigin: "bottom", transform: grown ? "scaleY(1)" : "scaleY(0)", transition: reduced ? "none" : `transform 420ms cubic-bezier(0.22,1,0.36,1) ${i * 25}ms, y 240ms cubic-bezier(0.65,0,0.35,1), fill 240ms` }} />
+            <g key={m}>
+              {bar(groupAt(LINK.behind_monthly, m), cx - bw - 1, "stop", m)}
+              {bar(groupAt(LINK.rest_monthly, m), cx + 1, "ink", m)}
+              <text x={cx} y={base + 22} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="0.5" fill={hov === i ? "#0A0A0A" : "#3A3A3A"}>
+                {w < 900 && i % 2 !== 0 ? "" : (i === 0 || m.endsWith("-01") ? `${MON[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : MON[Number(m.slice(5)) - 1])}
+              </text>
+            </g>
           );
         })}
-        <path d={`M0 ${base} H${edgeX} V${base + d} H${w}`} fill="none" stroke="#0A0A0A" strokeWidth={1.5} style={{ transition: reduced ? "none" : "d 240ms cubic-bezier(0.65,0,0.35,1)" }} />
-        <line x1={augX} x2={augX} y1={20} y2={base} stroke="#0A0A0A" strokeWidth={1} />
-        <text x={augX - 6} y={30} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">31 AUG</text>
-        <line x1={edgeX} x2={edgeX} y1={20} y2={base + d} stroke="#D23A1E" strokeWidth={2} />
-        <text x={w - edgeX < 150 ? edgeX - 6 : edgeX + 6} y={w - edgeX < 150 ? 46 : 30} textAnchor={w - edgeX < 150 ? "end" : "start"} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#D23A1E" stroke="#fff" strokeWidth={4} paintOrder="stroke">{w - edgeX < 150 ? "31 DEC" : "31 DEC · EU MONEY STOPS"}</text>
-        {CLIFF_MONTHS.map((m, i) => (
-          <text key={i} x={x(i) + bw / 2} y={base + 24} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="0.5" fill={hov === i ? "#0A0A0A" : "#3A3A3A"}>{w < 1000 && i % 2 !== 0 ? "" : (i === 0 || m === "JAN" ? `${m} ${YEAR[i]}` : m)}</text>
-        ))}
-        {CLIFF_AGG.map((_, i) => <rect key={`hit${i}`} x={padL + i * step} y={0} width={step} height={H - 24} fill="transparent" onMouseEnter={() => setHov(i)} />)}
+        <line x1={augX} x2={augX} y1={top - 14} y2={base} stroke="#0A0A0A" strokeWidth={1} />
+        <text x={augX - 6} y={top - 2} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#0A0A0A">31 AUG · TARGETS DUE</text>
+        <line x1={edgeX} x2={edgeX} y1={top - 14} y2={base} stroke="#D23A1E" strokeWidth={2} />
+        <text x={edgeX + 8} y={top - 2} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="1.2" fill="#D23A1E">31 DEC · LAST PAYMENTS</text>
+        <text x={edgeX + 8} y={top + 16} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="0.6" fill="#3A3A3A">NOT MEASURABLE</text>
+        <text x={edgeX + 8} y={top + 31} fontFamily="var(--font-mono)" fontSize="11" letterSpacing="0.6" fill="#3A3A3A">UNTIL 2027</text>
+        {SLOTS.map((_, i) => <rect key={`hit${i}`} x={xs(i)} y={0} width={step} height={H - 20} fill="transparent" onMouseEnter={() => setHov(i)} />)}
       </svg>
-      {hov !== null && (
-        <div className="tip-in pointer-events-none absolute z-10 -translate-x-1/2 border border-ink bg-paper px-3 py-2 whitespace-nowrap" style={{ left: Math.min(Math.max(x(hov) + bw / 2, 90), w - 90), top: Math.max(0, base - CLIFF_AGG[hov] * maxH - 64) }}>
-          <p className="text-[13px] font-medium">{monthName(hov)}</p>
-          <p className={`mono mt-0.5 text-[12px] ${hov > CLIFF_DEC ? "text-stop" : "text-ink-2"}`}>{(CLIFF_AGG[hov] * 2).toFixed(1)}× normal volume{hov > CLIFF_LAST_DATA ? " · forecast" : ""}</p>
+      {hov !== null && hm && (
+        <div className="tip-in pointer-events-none absolute z-10 -translate-x-1/2 border border-ink bg-paper px-3 py-2 whitespace-nowrap" style={{ left: Math.min(Math.max(xs(hov) + step / 2, 130), w - 130), top: 40 }}>
+          <p className="text-[13px] font-medium">{monthLabel(hm)}{hm === LAST_DATA ? " · partial month" : ""}</p>
+          {hb || hr ? (
+            <>
+              <p className="mono mt-0.5 text-[12px] text-stop">Behind: {hb?.eu_share != null ? pct(hb.eu_share) : "–"} EU-funded · {hb?.eu_funded ?? 0} of {hb?.calls ?? 0} calls</p>
+              <p className="mono mt-0.5 text-[12px] text-ink-2">Rest: {hr?.eu_share != null ? pct(hr.eu_share) : "–"} EU-funded · {hr?.eu_funded ?? 0} of {hr?.calls ?? 0} calls</p>
+            </>
+          ) : <p className="mono mt-0.5 text-[12px] text-ink-2">No data yet</p>}
         </div>
       )}
     </div>
   );
 }
 
-const STATUS_CLS: Record<CountryStatus, string> = { "FAR BEHIND": "border-stop bg-stop text-paper", BEHIND: "border-stop text-stop", "ON TRACK": "border-ink text-ink", AHEAD: "border-mute text-ink-2" };
-
-function CountryMultiple({ c, mode, hover, onHover }: { c: Country; mode: Mode; hover: number | null; onHover: (i: number | null) => void }) {
-  const max = 1.25;
-  const W = 160, Hc = 100, base = 86;
-  const step = W / 16, bw = step * 0.62;
+/** 0–100% bar with a tick at the EU-wide paid share. */
+function Meter({ v, tone, label }: { v: number; tone: "stop" | "ink" | "mute"; label: string }) {
+  const fill = tone === "stop" ? "bg-stop" : tone === "ink" ? "bg-ink" : "bg-ink-2";
   return (
-    <div className="border-t border-ink pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="t-h3 mono">{c.code}</h3>
-        <span className={`t-meta inline-flex h-5 items-center border px-1.5 ${STATUS_CLS[c.status]}`} title={`${c.behindPct}% of its EU recovery money still unspent`}>{c.status.includes("BEHIND") ? "⊘ " : ""}{c.status} · {c.behindPct}% left</span>
-      </div>
-      <svg viewBox={`0 0 ${W} ${Hc}`} preserveAspectRatio="none" className="nss mt-3 h-[160px] w-full" role="img"
-        aria-label={`${c.code}: ${c.status.toLowerCase()}, ${c.status.includes("BEHIND") ? "surges before the deadline then falls off" : c.status === "AHEAD" ? "spent early, flat across the deadline" : "gentle hump, soft landing after the deadline"} (simulated)`}
-        onMouseLeave={() => onHover(null)}>
-        {hover !== null && <rect x={hover * step} y={0} width={step} height={Hc} fill="#F5F5F3" />}
-        {c.series.map((v, i) => {
-          const post = i > CLIFF_DEC;
-          const h = (Math.min(v, max) / max) * (base - 8);
-          const b = base;
-          const surge = c.status.includes("BEHIND") && i >= CLIFF_JUN && i <= CLIFF_LAST_DATA;
-          const fill = post
-            ? (mode === "CLIFF" ? "url(#hatch-stop)" : "#E4E4E4")
-            : mode === "SURGE" && surge ? "#1DBF73" : "#C9C9C9";
-          return <rect key={i} x={i * step + (step - bw) / 2} y={b - h} width={bw} height={h} fill={fill} />;
-        })}
-        <line x1={0} x2={W} y1={base} y2={base} stroke="#0A0A0A" strokeWidth={1} />
-        <line x1={(CLIFF_AUG + 1) * step} x2={(CLIFF_AUG + 1) * step} y1={4} y2={base} stroke="#0A0A0A" strokeWidth={1} opacity={0.5} />
-        <line x1={(CLIFF_DEC + 1) * step} x2={(CLIFF_DEC + 1) * step} y1={4} y2={base} stroke="#D23A1E" strokeWidth={1.5} />
-        {c.series.map((_, i) => <rect key={`h${i}`} x={i * step} y={0} width={step} height={Hc} fill="transparent" onMouseEnter={() => onHover(i)} />)}
-      </svg>
-      <p className="t-meta mt-2 flex justify-between text-ink-2">
-        {hover !== null
-          ? <span className="text-ink">{monthName(hover)} · {times(c.series[hover] / 0.37)}</span>
-          : <span>DEC 2025</span>}
-        <span>{hover !== null ? "" : "MAR 2027"}</span>
-      </p>
-    </div>
+    <span className="relative block h-2 w-full bg-line" role="img" aria-label={label}>
+      <span className={`absolute inset-y-0 left-0 ${fill}`} style={{ width: `${Math.max(v * 100, v > 0 ? 0.6 : 0)}%` }} />
+      <span aria-hidden="true" className="absolute -top-1 -bottom-1 w-px bg-ink" style={{ left: `${EU_SHARE * 100}%` }} />
+    </span>
   );
 }
 
-/** /cliff — the EU-money cliff (5.3). */
+function badge(c: RrfCountry): { text: string; cls: string } {
+  if (c.disbursed_share >= 1) return { text: "Paid in full", cls: "border-mute text-ink-2" };
+  if (c.milestones_fulfilled === 0 && c.disbursed_eur > 0) return { text: "⊘ Pre-financing only", cls: "border-stop bg-stop text-paper" };
+  if (isBehind(c.disbursed_share)) return { text: "⊘ Below EU-wide share", cls: "border-stop text-stop" };
+  return { text: "At or above EU-wide share", cls: "border-ink text-ink" };
+}
+
+const COLS = "grid grid-cols-[28px_minmax(150px,1.1fr)_minmax(180px,1.3fr)_minmax(160px,1.1fr)_minmax(110px,0.7fr)_minmax(100px,0.6fr)_minmax(120px,0.7fr)] items-center gap-x-5";
+
+function CountryRow({ c, n }: { c: RrfCountry; n: number }) {
+  const b = badge(c);
+  const behind = isBehind(c.disbursed_share);
+  return (
+    <li className={`${COLS} border-b border-line py-3`}>
+      <span className="t-meta text-ink-2">{String(n).padStart(2, "0")}</span>
+      <span className="min-w-0">
+        <span className="flex items-baseline gap-2"><span className="t-fig-sm">{c.code}</span><span className="t-body truncate">{c.name}</span></span>
+        <span className={`t-meta mt-1.5 inline-flex h-5 items-center border px-1.5 ${b.cls}`}>{b.text}</span>
+      </span>
+      <span className="min-w-0">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className={`t-fig-sm ${behind ? "text-stop" : ""}`}>{pct(c.disbursed_share, 1)}</span>
+          <span className="t-meta text-ink-2">{money(c.disbursed_eur)} / {money(c.allocation_eur)}</span>
+        </span>
+        <span className="mt-1.5 block"><Meter v={c.disbursed_share} tone={behind ? "stop" : "ink"} label={`${c.name}: ${pct(c.disbursed_share, 1)} of its recovery money paid`} /></span>
+      </span>
+      <span className="min-w-0">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="t-fig-sm">{pct(c.fulfilled_share)}</span>
+          <span className="t-meta text-ink-2">{c.milestones_fulfilled} / {c.milestones_total}</span>
+        </span>
+        <span className="mt-1.5 block"><Meter v={c.fulfilled_share} tone="mute" label={`${c.name}: ${c.milestones_fulfilled} of ${c.milestones_total} milestones and targets fulfilled`} /></span>
+      </span>
+      <span className="t-meta text-ink-2">{c.pending_requests ? <><span className="text-ink">{c.pending_requests}</span> · {money(c.pending_requested_eur)}</> : "None"}</span>
+      <span className="t-meta text-ink-2">{c.last_payment_date ? fmtDate(c.last_payment_date) : "–"}</span>
+      <span className="t-meta text-ink-2">{c.ted_calls ? <><span className="text-ink">{c.ted_calls}</span> · {pct(c.ted_eu_share ?? 0)} EU</> : "Not in sample"}</span>
+    </li>
+  );
+}
+
+type Sort = "behind" | "milestones" | "unpaid" | "az";
+const SORTS: Record<Sort, [string, (a: RrfCountry, b: RrfCountry) => number]> = {
+  behind: ["Furthest behind (paid)", (a, b) => a.disbursed_share - b.disbursed_share || a.fulfilled_share - b.fulfilled_share],
+  milestones: ["Fewest milestones met", (a, b) => a.fulfilled_share - b.fulfilled_share || a.disbursed_share - b.disbursed_share],
+  unpaid: ["Most money unpaid", (a, b) => (b.allocation_eur - b.disbursed_eur) - (a.allocation_eur - a.disbursed_eur)],
+  az: ["Country A–Z", (a, b) => a.name.localeCompare(b.name)],
+};
+
+/** /cliff — the EU-money deadline, with the Commission's real payment figures (5.3). */
 export function CliffView() {
-  const [mode, setMode] = useState<Mode>("SURGE");
-  const [sort, setSort] = useState<"code" | "behind" | "az">("code");
-  const [status, setStatus] = useState<"ALL" | CountryStatus>("ALL");
-  const [all, setAll] = useState(false);
-  const [hover, setHover] = useState<number | null>(null);
-  const list = useMemo(() => {
-    const f = COUNTRIES.filter((c) => status === "ALL" || c.status === status);
-    return [...f].sort(sort === "code" ? (a, b) => a.code.localeCompare(b.code) : sort === "behind" ? (a, b) => b.behindPct - a.behindPct : (a, b) => a.behindPct - b.behindPct);
-  }, [sort, status]);
-  const shown = all ? list : list.slice(0, 12);
+  const [sort, setSort] = useState<Sort>("behind");
+  const list = useMemo(() => [...RRF.countries].sort(SORTS[sort][1]), [sort]);
+  const full = RRF.countries.filter((c) => c.disbursed_share >= 1).map((c) => c.code);
+  const last = RRF.countries[0];
+  const nextBehind = RRF.countries.slice(1, 4);
   return (
     <>
       <PageHeader
@@ -135,100 +187,114 @@ export function CliffView() {
         right={
           <div className="text-right">
             <p className="t-fig-xl text-stop">{FACTS.rrf.paymentsDueDots}</p>
-            <p className="t-body mt-3 max-w-[44ch] text-ink-2 md:ml-auto">After this date the EU&apos;s post-COVID recovery money stops. Countries behind on spending rush to tender now, then go quiet.</p>
+            <p className="t-body mt-3 max-w-[46ch] text-ink-2 md:ml-auto">After this date the Commission can no longer pay out recovery money. {bn(RRF.eu.unpaid_eur)} of the {bn(RRF.eu.allocation_eur)} is still unpaid.</p>
           </div>
         }
       />
-      <section aria-label="Aggregate tender volume" className="border-t border-ink">
-        <div className="page py-6 md:py-10">
-          <div className="mb-4 flex items-baseline justify-between">
-            <h2 className="t-label text-ink-2">Tenders per month, all 27 EU member states · 1.0× = a normal month</h2>
-            <p className="t-meta flex items-center gap-4 text-ink-2"><span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 border border-dashed border-mute" />Forecast</span><span className="inline-flex items-center gap-1.5"><span className="hatch-stop inline-block h-3 w-2.5 border border-stop" />After the deadline</span><span>Hover a bar</span></p>
+
+      <section aria-label="EU totals" className="border-t border-ink">
+        <div className="page grid grid-cols-2 gap-x-6 gap-y-6 py-6 md:grid-cols-4 md:py-8">
+          <div>
+            <p className="t-label text-ink-2">Paid out, EU-wide</p>
+            <p className="t-fig mt-3">{pct(EU_SHARE, 1)}</p>
+            <p className="t-meta mt-2 text-ink-2">{bn(RRF.eu.disbursed_eur)} of {bn(RRF.eu.allocation_eur)}</p>
           </div>
-          <CliffEdge mode={mode} />
+          <div>
+            <p className="t-label text-ink-2">Milestones met</p>
+            <p className="t-fig mt-3">{pct(RRF.eu.fulfilled_share)}</p>
+            <p className="t-meta mt-2 text-ink-2">{RRF.eu.milestones_fulfilled.toLocaleString("en-GB")} of {RRF.eu.milestones_total.toLocaleString("en-GB")}</p>
+          </div>
+          <div>
+            <p className="t-label text-ink-2">Furthest behind</p>
+            <p className="t-fig mt-3 text-stop">{last.code} {pct(last.disbursed_share)}</p>
+            <p className="t-meta mt-2 text-ink-2">Then {nextBehind.map((c) => `${c.code} ${pct(c.disbursed_share, 1)}`).join(" · ")}</p>
+          </div>
+          <div>
+            <p className="t-label text-ink-2">Paid in full</p>
+            <p className="t-fig mt-3">{full.length}</p>
+            <p className="t-meta mt-2 text-ink-2">{full.join(" · ")}</p>
+          </div>
+        </div>
+        <div className="page pb-6">
+          <p className="t-meta flex flex-wrap items-center gap-x-4 gap-y-2 text-ink-2">
+            <span className="inline-flex h-6 items-center gap-1.5 border border-flow px-2 text-flow"><span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-flow-bright" />Real data</span>
+            <span>Source: <a href={RRF.source.url} target="_blank" rel="noopener noreferrer" className="text-ink underline underline-offset-4">{RRF.source.name} ↗</a></span>
+            <span>Data as of {fmtDate(RRF.as_of)}</span>
+            <span>Paid = net payments incl. pre-financing · Milestones = milestones and targets fulfilled</span>
+          </p>
         </div>
       </section>
+
+      <section aria-labelledby="cliff-honest" className="border-t border-ink">
+        <div className="page grid gap-6 py-6 md:grid-cols-3 md:py-8">
+          <div>
+            <h2 id="cliff-honest" className="t-label text-ink">Real: the deadline</h2>
+            <p className="t-body mt-2 text-ink-2">Targets were due {FACTS.rrf.targetsDue}. The last payments must be made by {FACTS.rrf.paymentsDue}. After that, unpaid recovery money is gone.</p>
+          </div>
+          <div>
+            <h2 className="t-label text-ink">Real: the payment gaps</h2>
+            <p className="t-body mt-2 text-ink-2">{RRF.countries.filter((c) => isBehind(c.disbursed_share)).length} of 27 countries are below the EU-wide {pct(EU_SHARE, 1)} paid. {last.name} has had only pre-financing ({last.milestones_fulfilled} of {last.milestones_total} milestones met).</p>
+          </div>
+          <div>
+            <h2 className="t-label text-stop">⊘ Not seen yet: a rush to tender</h2>
+            <p className="t-body mt-2 text-ink-2">
+              In our TED calls, being behind does not go with more EU-funded calls (r = {R_TEXT}, {LINK.countries} countries with {LINK.min_calls}+ calls).
+              {BEHIND_JUN?.eu_share != null && BEHIND_OCT?.eu_share != null && <> Pooled, countries behind run a higher EU-funded share all year (a few large senders such as RO and PL), but it is not climbing: {pct(BEHIND_JUN.eu_share)} in June, {pct(BEHIND_OCT.eu_share)} in October.</>}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="EU-funded share of calls per month" className="border-t border-ink">
+        <div className="page py-6 md:py-10">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="t-label text-ink-2">Our TED calls: share flagged EU-funded, per month</h2>
+            <p className="t-meta flex flex-wrap items-center gap-4 text-ink-2">
+              <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-stop" />{LINK.behind_codes.length} countries below EU-wide paid share</span>
+              <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-ink-2" />The other {27 - LINK.behind_codes.length}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-ink-2 opacity-35" />Under {FEW_CALLS} calls</span>
+              <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 border border-dashed border-ink-2" />Partial month</span>
+              <span>Hover a month</span>
+            </p>
+          </div>
+          <ShareByMonth />
+          <p className="t-meta mt-4 max-w-[110ch] text-ink-2">
+            {REAL_CLIFF.note} {BEHIND_PEAK?.eu_share != null && <>Highest full month for countries behind: {monthLabel(BEHIND_PEAK.month)}, {pct(BEHIND_PEAK.eu_share)}. </>}
+            The eForms flag says a contract is EU-financed but does not name the programme, so recovery-fund calls cannot be isolated.
+          </p>
+        </div>
+      </section>
+
       <div className="border-t border-ink">
         <div className="page flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Show">
-            <span className="t-label text-ink-2">Show</span>
-            <div className="flex">
-              {(["SURGE", "CLIFF"] as Mode[]).map((m) => (
-                <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} data-ink={mode === m ? "" : undefined}
-                  className={`tap t-label inline-flex h-8 items-center gap-1.5 border px-3 transition-colors ${m === "CLIFF" ? "-ml-px" : ""} ${mode === m ? (m === "SURGE" ? "border-ink bg-ink text-paper" : "border-stop bg-stop text-paper") : "border-ink hover:bg-wash"}`}>
-                  {m === "SURGE" ? "Before: the rush" : "⊘ After: the drop"}
-                </button>
-              ))}
-            </div>
-          </div>
+          <h2 className="t-label text-ink-2">All 27 member states · line on each bar = EU-wide {pct(EU_SHARE, 1)}</h2>
           <div className="flex flex-wrap items-center gap-6">
             <Legend terms={["EU RECOVERY FUND"]} />
-            <label className="t-label flex h-11 items-center gap-2 text-ink-2">Status
-              <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
-                <option value="ALL">All</option><option value="FAR BEHIND">Far behind</option><option value="BEHIND">Behind</option><option value="ON TRACK">On track</option><option value="AHEAD">Ahead</option>
-              </select>
-            </label>
             <label className="t-label flex h-11 items-center gap-2 text-ink-2">Sort
-              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
-                <option value="code">Code</option><option value="behind">Most behind</option><option value="az">Least behind</option>
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="t-label h-8 border-b border-ink bg-transparent text-ink">
+                {(Object.keys(SORTS) as Sort[]).map((k) => <option key={k} value={k}>{SORTS[k][0]}</option>)}
               </select>
             </label>
           </div>
         </div>
       </div>
       <section aria-label="Countries" className="border-t border-ink">
-        <div className="page pt-6 pb-10">
-          <p className="t-meta mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-ink-2">
-            {mode === "SURGE"
-              ? <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-flow-bright" />Rush months (Jun–Nov 2026)</span>
-              : <span className="inline-flex items-center gap-1.5"><span className="hatch-stop inline-block h-3 w-2.5" />After 31 Dec: EU money gone</span>}
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-2.5 bg-ghost" />Other months</span>
-            <span>Badge = how much of its EU money the country still has to spend</span>
-            <span className="text-ink">Simulated: countries are anonymised until real spending data is loaded</span>
-          </p>
-          {shown.length === 0 ? (
-            <EmptyState line="No country matches." linkLabel="Show all" onClick={() => setStatus("ALL")} />
-          ) : (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4">
-              {shown.map((c) => <CountryMultiple key={c.code} c={c} mode={mode} hover={hover} onHover={setHover} />)}
+        <div className="page overflow-x-auto pt-4 pb-16">
+          <div className="min-w-[1000px]">
+            <div className={`${COLS} border-b border-ink pb-2`}>
+              <span className="t-meta text-ink-2">#</span>
+              <span className="t-meta text-ink-2">Country</span>
+              <span className="t-meta text-ink-2">Paid out</span>
+              <span className="t-meta text-ink-2">Milestones met</span>
+              <span className="t-meta text-ink-2">Requests pending</span>
+              <span className="t-meta text-ink-2">Last payment</span>
+              <span className="t-meta text-ink-2">Our TED calls</span>
             </div>
-          )}
-          {list.length > 12 && (
-            <button type="button" onClick={() => setAll((v) => !v)} className="tap t-label mt-8 underline underline-offset-4">
-              {all ? "Show 12" : `Show all ${COUNTRIES.length} member states`}
-            </button>
-          )}
+            <ol>{list.map((c, i) => <CountryRow key={c.code} c={c} n={i + 1} />)}</ol>
+            <p className="t-meta mt-4 text-ink-2">Our TED calls = calls for tenders in this dataset since {monthLabel(DATA_MONTHS[0])} · share flagged EU-funded. A sample, not every call.</p>
+          </div>
         </div>
       </section>
-      {mode === "CLIFF" && (
-        <section aria-labelledby="cliff-stops" className="border-t border-stop">
-          <div className="page pt-6 pb-16">
-            <h2 id="cliff-stops" className="t-label mb-4 text-stop">⊘ Stop bidding: buyers whose EU money is all spent</h2>
-            <ul className="grid gap-0 md:grid-cols-2 xl:grid-cols-3">
-              {CLIFF_STOPS.map((s) => <li key={s.id}><StopRow s={s} /></li>)}
-            </ul>
-          </div>
-        </section>
-      )}
     </>
-  );
-}
-
-/** Simulated stop row (this page is an illustration; its buyers have no page). */
-function StopRow({ s }: { s: Stop }) {
-  return (
-    <div className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-[#F2C9C0] bg-stop-wash py-3 pr-3 pl-5">
-      <span aria-hidden="true" className="hatch-stop absolute inset-y-0 left-0 w-[3px]" />
-      <span className="mono text-[13px] text-stop" aria-hidden="true">⊘</span>
-      <span className="min-w-0">
-        <span className="t-body block truncate font-medium">{s.buyer}</span>
-        <span className="t-body block truncate text-ink-2">{s.category}</span>
-      </span>
-      <span className="t-fig-sm pt-0.5 text-right text-stop" title="Expected loss if you bid">{eur(s.ev)}</span>
-      <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3">
-        <SignalTags ks={s.signals} tone="stop" />
-        <span className="t-meta text-stop">{s.reason}</span>
-      </span>
-    </div>
   );
 }

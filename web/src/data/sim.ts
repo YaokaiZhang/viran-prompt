@@ -1,6 +1,6 @@
 /**
- * Simulated data, kept only for the illustrations: the story chapters (BOOK_ROWS, CASCADE, CLIFF_AGG)
- * and the /cliff page. Nothing here is a real claim. The product screens (bid book, buyers, proof)
+ * Simulated data, kept only for the illustrations: the story chapters (BOOK_ROWS, CASCADE, CLIFF_AGG,
+ * CLIFF_STOPS). Nothing here is a real claim. The product screens (bid book, buyers, proof, cliff)
  * read the real data in ./real and ./backtest.json. Real facts live in facts.ts.
  * City of Tallinn appears only as a historical case file built from the real EIB facts.
  */
@@ -284,44 +284,9 @@ export const TALLINN_CASE = {
 };
 
 /* ---------------- Cliff ---------------- */
-export const CLIFF_MONTHS = ["DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC", "JAN", "FEB", "MAR"];
-export const CLIFF_AUG = 8;
-export const CLIFF_DEC = 12;
-export const CLIFF_JUN = 6;
-export const CLIFF_LAST_DATA = 11;
+/** Story-only illustration of a cliff (the /cliff page reads the real RRF scoreboard). */
 export const CLIFF_AGG = [0.42, 0.45, 0.5, 0.55, 0.6, 0.66, 0.74, 0.86, 1, 0.9, 0.86, 0.82, 0.78, 0.09, 0.07, 0.08];
 
-export type CountryStatus = "FAR BEHIND" | "BEHIND" | "ON TRACK" | "AHEAD";
-export type Country = { code: string; status: CountryStatus; behindPct: number; series: number[] };
-/**
- * 27 anonymous EU member states (RRF covers EU members only), simulated with distinct profiles:
- * far behind (late spike, hard cliff), behind (surge then cliff), on track (gentle hump, soft landing),
- * ahead (spent early, flat). Codes are assigned by "most behind".
- */
-const PROFILE: CountryStatus[] = ["FAR BEHIND", "BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "FAR BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "BEHIND", "AHEAD", "ON TRACK", "FAR BEHIND", "BEHIND", "ON TRACK", "AHEAD", "BEHIND", "ON TRACK", "ON TRACK", "BEHIND", "AHEAD", "ON TRACK", "BEHIND", "ON TRACK", "AHEAD"];
-export const COUNTRIES: Country[] = (() => {
-  const raw = PROFILE.map((status, n) => {
-    const r = rng(9001 + n * 131);
-    const base = 0.3 + r() * 0.14;
-    const peakAt = status === "FAR BEHIND" ? 10 + Math.floor(r() * 2) : status === "BEHIND" ? 7 + Math.floor(r() * 3) : status === "ON TRACK" ? 4 + Math.floor(r() * 4) : 1 + Math.floor(r() * 3);
-    const peak = status === "FAR BEHIND" ? 2.3 + r() * 0.5 : status === "BEHIND" ? 1.6 + r() * 0.4 : status === "ON TRACK" ? 1.12 + r() * 0.2 : 1.05 + r() * 0.15;
-    const after = status === "FAR BEHIND" ? 0.04 + r() * 0.04 : status === "BEHIND" ? 0.12 + r() * 0.1 : status === "ON TRACK" ? 0.45 + r() * 0.2 : 0.7 + r() * 0.15;
-    const width = status === "FAR BEHIND" ? 2.2 : status === "BEHIND" ? 3.5 + r() * 1.5 : 5 + r() * 3;
-    const series = CLIFF_MONTHS.map((_, i) => {
-      const nz = (r() - 0.5) * 0.07;
-      if (i <= CLIFF_DEC) {
-        const bump = Math.exp(-(((i - peakAt) / width) ** 2));
-        const pre = status === "AHEAD" ? base * (1 - i * 0.025) : base;
-        return Math.max(0.04, pre + base * (peak - 1) * bump + nz);
-      }
-      return Math.max(0.02, base * after + nz * 0.3);
-    });
-    const behindPct = Math.round(status === "FAR BEHIND" ? 55 + r() * 20 : status === "BEHIND" ? 28 + r() * 20 : status === "ON TRACK" ? 6 + r() * 14 : r() * 4);
-    return { status, behindPct, series };
-  });
-  // codes follow no ranking (so the grid reads as a comparison, not a sorted list)
-  return raw.map((c, i) => ({ ...c, code: `EU-${String(i + 1).padStart(2, "0")}` }));
-})();
 export const CLIFF_STOPS: Stop[] = STOPS.filter((s) => s.signals.includes("CLIFF"));
 
 /* ---------------- Story-only visuals ---------------- */
