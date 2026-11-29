@@ -1,0 +1,229 @@
+{
+ "generated": "2026-11-29",
+ "_definition": "Walk-forward backtest, 3-month window: a pick is right if the buyer publishes a call in that CPV division within the 3 months starting `lead` months after the prediction date. Selected test data: pairs with a call in the 36 months before the prediction date. Merged buyers. One model per lead, trained only on outcomes known at the prediction date.",
+ "window_months": 3,
+ "lookback_months": 36,
+ "tests": [
+  "2024-01-01",
+  "2025-03-01"
+ ],
+ "n_test_months": 15,
+ "leads": {
+  "3": {
+   "model": {
+    "p100": 0.989,
+    "false_alarms_top100": 1.1,
+    "ap": 0.5685,
+    "base": 0.2042,
+    "lik_prec": 0.667,
+    "lik_rec": 0.3505,
+    "lik_flags": 4701,
+    "lik_fp_pm": 1567.1,
+    "lik_fn_pm": 5807.8,
+    "rows_pm": 43779,
+    "positives_pm": 8941,
+    "topk": {
+     "100": {
+      "right": 0.989,
+      "caught": 0.011
+     },
+     "250": {
+      "right": 0.975,
+      "caught": 0.027
+     },
+     "500": {
+      "right": 0.96,
+      "caught": 0.054
+     },
+     "1000": {
+      "right": 0.912,
+      "caught": 0.102
+     },
+     "2000": {
+      "right": 0.824,
+      "caught": 0.185
+     },
+     "5000": {
+      "right": 0.653,
+      "caught": 0.366
+     }
+    }
+   },
+   "calls_12m": {
+    "p100": 0.993,
+    "false_alarms_top100": 0.7,
+    "ap": 0.5253,
+    "base": 0.2042,
+    "lik_prec": 0.685,
+    "lik_rec": 0.3128,
+    "lik_flags": 4083,
+    "lik_fp_pm": 1286.1,
+    "lik_fn_pm": 6144.7,
+    "rows_pm": 43779,
+    "positives_pm": 8941,
+    "topk": {
+     "100": {
+      "right": 0.993,
+      "caught": 0.011
+     },
+     "250": {
+      "right": 0.979,
+      "caught": 0.027
+     },
+     "500": {
+      "right": 0.956,
+      "caught": 0.054
+     },
+     "1000": {
+      "right": 0.909,
+      "caught": 0.102
+     },
+     "2000": {
+      "right": 0.822,
+      "caught": 0.184
+     },
+     "5000": {
+      "right": 0.638,
+      "caught": 0.357
+     }
+    }
+   }
+  },
+  "6": {
+   "model": {
+    "p100": 0.986,
+    "false_alarms_top100": 1.4,
+    "ap": 0.5588,
+    "base": 0.2055,
+    "lik_prec": 0.655,
+    "lik_rec": 0.3504,
+    "lik_flags": 4814,
+    "lik_fp_pm": 1661.7,
+    "lik_fn_pm": 5843.5,
+    "rows_pm": 43779,
+    "positives_pm": 8996
+   },
+   "calls_12m": {
+    "p100": 0.987,
+    "false_alarms_top100": 1.3,
+    "ap": 0.5199,
+    "base": 0.2055,
+    "lik_prec": 0.691,
+    "lik_rec": 0.294,
+    "lik_flags": 3826,
+    "lik_fp_pm": 1180.5,
+    "lik_fn_pm": 6350.7,
+    "rows_pm": 43779,
+    "positives_pm": 8996
+   }
+  },
+  "12": {
+   "model": {
+    "p100": 0.985,
+    "false_alarms_top100": 1.5,
+    "ap": 0.55,
+    "base": 0.2093,
+    "lik_prec": 0.634,
+    "lik_rec": 0.3515,
+    "lik_flags": 5079,
+    "lik_fp_pm": 1859.1,
+    "lik_fn_pm": 5942.3,
+    "rows_pm": 43779,
+    "positives_pm": 9163
+   },
+   "calls_12m": {
+    "p100": 0.983,
+    "false_alarms_top100": 1.7,
+    "ap": 0.5073,
+    "base": 0.2093,
+    "lik_prec": 0.703,
+    "lik_rec": 0.2634,
+    "lik_flags": 3433,
+    "lik_fp_pm": 1019.5,
+    "lik_fn_pm": 6748.9,
+    "rows_pm": 43779,
+    "positives_pm": 9163
+   }
+  },
+  "18": {
+   "model": {
+    "p100": 0.971,
+    "false_alarms_top100": 2.9,
+    "ap": 0.5414,
+    "base": 0.2107,
+    "lik_prec": 0.638,
+    "lik_rec": 0.3333,
+    "lik_flags": 4823,
+    "lik_fp_pm": 1748.0,
+    "lik_fn_pm": 6150.9,
+    "rows_pm": 43779,
+    "positives_pm": 9226,
+    "topk": {
+     "100": {
+      "right": 0.971,
+      "caught": 0.011
+     },
+     "250": {
+      "right": 0.954,
+      "caught": 0.026
+     },
+     "500": {
+      "right": 0.925,
+      "caught": 0.05
+     },
+     "1000": {
+      "right": 0.878,
+      "caught": 0.095
+     },
+     "2000": {
+      "right": 0.793,
+      "caught": 0.172
+     },
+     "5000": {
+      "right": 0.63,
+      "caught": 0.342
+     }
+    }
+   },
+   "calls_12m": {
+    "p100": 0.964,
+    "false_alarms_top100": 3.6,
+    "ap": 0.4991,
+    "base": 0.2107,
+    "lik_prec": 0.682,
+    "lik_rec": 0.2665,
+    "lik_flags": 3604,
+    "lik_fp_pm": 1145.3,
+    "lik_fn_pm": 6766.9,
+    "rows_pm": 43779,
+    "positives_pm": 9226,
+    "topk": {
+     "100": {
+      "right": 0.964,
+      "caught": 0.01
+     },
+     "250": {
+      "right": 0.951,
+      "caught": 0.026
+     },
+     "500": {
+      "right": 0.928,
+      "caught": 0.05
+     },
+     "1000": {
+      "right": 0.881,
+      "caught": 0.096
+     },
+     "2000": {
+      "right": 0.79,
+      "caught": 0.172
+     },
+     "5000": {
+      "right": 0.618,
+      "caught": 0.335
+     }
+    }
+   }
+  }
+ }
+}
