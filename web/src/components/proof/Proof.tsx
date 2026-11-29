@@ -1,10 +1,10 @@
 "use client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/app/AppShell";
 import { REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
 import { COVERAGE } from "@/data/coverage";
-import { isFound, MODEL, modelRow, type MethodScore, type Num } from "@/data/model";
+import { isFound, MODEL, type Num } from "@/data/model";
 import { FEATURE_PLAIN as PLAIN, HORIZON, LEADS, TUNE_LEAD, fmtMonth } from "@/lib/real";
 
 const M = MODEL;
@@ -77,15 +77,16 @@ function Calibration() {
   );
 }
 
-/** Rows left out of the method tables on /proof. */
-const HIDDEN_METHODS = new Set(["rules", "calls_12m"]);
+/** Method comparison on the headline test (horizon.json methods): 3-month window, by lead, buyers we scored. */
+type LeadMethod = { key: string; label: string; ap: Num; p_at_20: Num; p_at_100: Num; p_at_500: Num; p_at_2000: Num; brier_skill: Num };
+type MethodsFile = { archive: Record<string, LeadMethod[]>; check2026?: Record<string, { tests: string[]; methods: LeadMethod[] }> };
+const METHODS = (HORIZON as unknown as { methods?: MethodsFile }).methods;
 
-function MethodTable({ rows: all, caption }: { rows: MethodScore[]; caption: string }) {
-  const rows = all.filter((r) => !HIDDEN_METHODS.has(r.key));
-  const best = modelRow(rows)?.key;
-  const cols: { k: keyof MethodScore; h: string; f: (v: Num) => string }[] = [
+function MethodTable({ rows, caption }: { rows: LeadMethod[]; caption: string }) {
+  const best = rows.find((r) => r.key === "model")?.key;
+  const cols: { k: keyof LeadMethod; h: string; f: (v: Num) => string }[] = [
     { k: "ap", h: "AP", f: dec2 }, { k: "p_at_20", h: "Top 20", f: pct }, { k: "p_at_100", h: "Top 100", f: pct },
-    { k: "p_at_500", h: "Top 500", f: pct }, { k: "recall_at_2000", h: "Caught · 2,000", f: pct }, { k: "brier_skill", h: "Brier skill", f: dec2 },
+    { k: "p_at_500", h: "Top 500", f: pct }, { k: "p_at_2000", h: "Top 2,000", f: pct }, { k: "brier_skill", h: "Brier skill", f: dec2 },
   ];
   const shown = cols.filter((c) => rows.some((r) => r[c.k] != null));
   return (
@@ -106,6 +107,30 @@ function MethodTable({ rows: all, caption }: { rows: MethodScore[]; caption: str
   );
 }
 
+/** One switch for how far ahead; the archive table and, where it can be scored, the 2026 check. */
+function MethodTables() {
+  const leads = METHODS ? Object.keys(METHODS.archive).sort((a, b) => Number(a) - Number(b)) : [];
+  const [lead, setLead] = useState(leads.includes(TUNE_LEAD) ? TUNE_LEAD : leads[leads.length - 1]);
+  if (!METHODS || !lead) return null;
+  const c26 = METHODS.check2026?.[lead];
+  const span = (t: string[]) => `${fmtMonth(t[0].slice(0, 7))} – ${fmtMonth(t[t.length - 1].slice(0, 7))}`;
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="How far ahead">
+        {leads.map((l) => (
+          <button key={l} type="button" onClick={() => setLead(l)} aria-pressed={l === lead}
+            className={`border px-3 py-1.5 text-[14px] ${l === lead ? "border-ink bg-ink text-paper" : "border-line text-ink-2 hover:border-ink"}`}>
+            {l} months ahead
+          </button>
+        ))}
+      </div>
+      <MethodTable rows={METHODS.archive[lead]} caption={`Test months ${span(HORIZON.tests)} · ${lead} months ahead · 3-month window`} />
+      {c26 ? <MethodTable rows={c26.methods} caption={`2026 check · ${span(c26.tests)} · ${lead} months ahead · 3-month window`} />
+        : <p className="text-[14px] text-ink-2">2026 check: not yet possible {lead} months ahead (its tenders haven&apos;t happened yet).</p>}
+    </div>
+  );
+}
+
 function Detail({ title, children, open = false }: { title: string; children: ReactNode; open?: boolean }) {
   return (
     <details className="group border-b border-line" open={open}>
@@ -120,7 +145,6 @@ function Detail({ title, children, open = false }: { title: string; children: Re
 /* ---------------- page ---------------- */
 /** /proof — accuracy first (horizon.json), then the details in plain words. */
 export function ProofView() {
-  const pa = M.protocol.archive, p26 = M.protocol.ted2026;
   const first = fmtMonth(HORIZON.tests[0].slice(0, 7)), last = fmtMonth(HORIZON.tests[1].slice(0, 7));
   return (
     <>
@@ -245,11 +269,9 @@ export function ProofView() {
           <Detail title="Method, for experts">
             <div className="flex flex-col gap-8">
               <p className="text-[15px] leading-snug text-ink-2">
-                Accuracy above: one model per lead, each month predicted using only earlier months; scored on every buyer + category with a tender in the {HORIZON.lookback_months} months before the prediction date. The tables below are an older test of the exact month on all buyers.
+                Same test as the accuracy above: one model per lead, each month predicted using only earlier months; a pick is right if the tender comes within the 3-month window; scored on every buyer + category with a tender in the {HORIZON.lookback_months} months before the prediction date. Top N = share of the N highest picks that came true.
               </p>
-              <MethodTable rows={M.methods.archive} caption={`Archive years, exact month · ${pa.cutoffs[0] ?? ""} – ${pa.cutoffs[pa.cutoffs.length - 1] ?? ""}`} />
-              {M.methods.ted2026 && <MethodTable rows={M.methods.ted2026} caption={`2026 check, exact month${p26?.buyers != null ? ` · ${n0(p26.buyers)} buyers` : ""}`} />}
-              <p className="text-[14px] leading-snug text-ink-2">{pa.note}</p>
+              <MethodTables />
             </div>
           </Detail>
         </div>

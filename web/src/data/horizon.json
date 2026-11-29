@@ -329,5 +329,240 @@
     }
    }
   }
+ },
+ "methods": {
+  "_definition": "Method comparison on the same protocol as leads (3-month window, one model per lead, monthly refit, pairs with a call in the 36 months before the prediction date). p_at_k = share of the top k picks per month that came true; recall_at_2000 = share of the scored pairs' calls caught by the top 2,000 (not shown). Baselines are isotonic fits of one signal. check2026: prediction dates in 2026 whose window closes by label_end.",
+  "label_end": "2026-12-01",
+  "archive": {
+   "3": [
+    {
+     "key": "model",
+     "label": "Drawdown model (logistic regression)",
+     "ap": 0.568,
+     "p_at_20": 1.0,
+     "p_at_100": 0.989,
+     "p_at_500": 0.96,
+     "p_at_2000": 0.824,
+     "recall_at_2000": 0.185,
+     "brier_skill": 0.227
+    },
+    {
+     "key": "same_month_last_year",
+     "label": "Same month last year",
+     "ap": 0.307,
+     "p_at_20": 0.77,
+     "p_at_100": 0.773,
+     "p_at_500": 0.762,
+     "p_at_2000": 0.573,
+     "recall_at_2000": 0.128,
+     "brier_skill": 0.069
+    },
+    {
+     "key": "repeat_buyer",
+     "label": "Repeat buyer",
+     "ap": 0.204,
+     "p_at_20": 0.22,
+     "p_at_100": 0.193,
+     "p_at_500": 0.231,
+     "p_at_2000": 0.215,
+     "recall_at_2000": 0.048,
+     "brier_skill": 0.0
+    }
+   ],
+   "6": [
+    {
+     "key": "model",
+     "label": "Drawdown model (logistic regression)",
+     "ap": 0.559,
+     "p_at_20": 0.997,
+     "p_at_100": 0.986,
+     "p_at_500": 0.951,
+     "p_at_2000": 0.813,
+     "recall_at_2000": 0.181,
+     "brier_skill": 0.214
+    },
+    {
+     "key": "same_month_last_year",
+     "label": "Same month last year",
+     "ap": 0.313,
+     "p_at_20": 0.79,
+     "p_at_100": 0.781,
+     "p_at_500": 0.772,
+     "p_at_2000": 0.584,
+     "recall_at_2000": 0.13,
+     "brier_skill": 0.073
+    },
+    {
+     "key": "repeat_buyer",
+     "label": "Repeat buyer",
+     "ap": 0.205,
+     "p_at_20": 0.237,
+     "p_at_100": 0.199,
+     "p_at_500": 0.228,
+     "p_at_2000": 0.21,
+     "recall_at_2000": 0.047,
+     "brier_skill": 0.0
+    }
+   ],
+   "12": [
+    {
+     "key": "model",
+     "label": "Drawdown model (logistic regression)",
+     "ap": 0.55,
+     "p_at_20": 0.993,
+     "p_at_100": 0.985,
+     "p_at_500": 0.94,
+     "p_at_2000": 0.8,
+     "recall_at_2000": 0.175,
+     "brier_skill": 0.2
+    },
+    {
+     "key": "same_month_last_year",
+     "label": "Same month last year",
+     "ap": 0.259,
+     "p_at_20": 0.5,
+     "p_at_100": 0.455,
+     "p_at_500": 0.484,
+     "p_at_2000": 0.456,
+     "recall_at_2000": 0.1,
+     "brier_skill": 0.037
+    },
+    {
+     "key": "repeat_buyer",
+     "label": "Repeat buyer",
+     "ap": 0.209,
+     "p_at_20": 0.247,
+     "p_at_100": 0.22,
+     "p_at_500": 0.229,
+     "p_at_2000": 0.207,
+     "recall_at_2000": 0.045,
+     "brier_skill": 0.0
+    }
+   ],
+   "18": [
+    {
+     "key": "model",
+     "label": "Drawdown model (logistic regression)",
+     "ap": 0.541,
+     "p_at_20": 0.973,
+     "p_at_100": 0.971,
+     "p_at_500": 0.925,
+     "p_at_2000": 0.793,
+     "recall_at_2000": 0.172,
+     "brier_skill": 0.194
+    },
+    {
+     "key": "same_month_last_year",
+     "label": "Same month last year",
+     "ap": 0.266,
+     "p_at_20": 0.52,
+     "p_at_100": 0.483,
+     "p_at_500": 0.492,
+     "p_at_2000": 0.465,
+     "recall_at_2000": 0.101,
+     "brier_skill": 0.042
+    },
+    {
+     "key": "repeat_buyer",
+     "label": "Repeat buyer",
+     "ap": 0.211,
+     "p_at_20": 0.213,
+     "p_at_100": 0.231,
+     "p_at_500": 0.231,
+     "p_at_2000": 0.214,
+     "recall_at_2000": 0.047,
+     "brier_skill": 0.0
+    }
+   ]
+  },
+  "check2026": {
+   "3": {
+    "tests": [
+     "2026-01-01",
+     "2026-02-01",
+     "2026-03-01",
+     "2026-04-01",
+     "2026-05-01",
+     "2026-06-01"
+    ],
+    "methods": [
+     {
+      "key": "model",
+      "label": "Drawdown model (logistic regression)",
+      "ap": 0.577,
+      "p_at_20": 1.0,
+      "p_at_100": 0.995,
+      "p_at_500": 0.955,
+      "p_at_2000": 0.862,
+      "recall_at_2000": 0.163,
+      "brier_skill": 0.233
+     },
+     {
+      "key": "same_month_last_year",
+      "label": "Same month last year",
+      "ap": 0.321,
+      "p_at_20": 0.775,
+      "p_at_100": 0.77,
+      "p_at_500": 0.774,
+      "p_at_2000": 0.642,
+      "recall_at_2000": 0.122,
+      "brier_skill": 0.079
+     },
+     {
+      "key": "repeat_buyer",
+      "label": "Repeat buyer",
+      "ap": 0.208,
+      "p_at_20": 0.225,
+      "p_at_100": 0.222,
+      "p_at_500": 0.237,
+      "p_at_2000": 0.214,
+      "recall_at_2000": 0.041,
+      "brier_skill": 0.0
+     }
+    ]
+   },
+   "6": {
+    "tests": [
+     "2026-01-01",
+     "2026-02-01",
+     "2026-03-01"
+    ],
+    "methods": [
+     {
+      "key": "model",
+      "label": "Drawdown model (logistic regression)",
+      "ap": 0.566,
+      "p_at_20": 1.0,
+      "p_at_100": 0.997,
+      "p_at_500": 0.945,
+      "p_at_2000": 0.844,
+      "recall_at_2000": 0.164,
+      "brier_skill": 0.222
+     },
+     {
+      "key": "same_month_last_year",
+      "label": "Same month last year",
+      "ap": 0.318,
+      "p_at_20": 0.783,
+      "p_at_100": 0.763,
+      "p_at_500": 0.766,
+      "p_at_2000": 0.632,
+      "recall_at_2000": 0.123,
+      "brier_skill": 0.078
+     },
+     {
+      "key": "repeat_buyer",
+      "label": "Repeat buyer",
+      "ap": 0.205,
+      "p_at_20": 0.233,
+      "p_at_100": 0.223,
+      "p_at_500": 0.231,
+      "p_at_2000": 0.211,
+      "recall_at_2000": 0.041,
+      "brier_skill": 0.0
+     }
+    ]
+   }
+  }
  }
 }
