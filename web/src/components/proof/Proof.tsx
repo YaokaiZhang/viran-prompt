@@ -77,7 +77,11 @@ function Calibration() {
   );
 }
 
-function MethodTable({ rows, caption }: { rows: MethodScore[]; caption: string }) {
+/** Rows left out of the method tables on /proof. */
+const HIDDEN_METHODS = new Set(["rules", "calls_12m"]);
+
+function MethodTable({ rows: all, caption }: { rows: MethodScore[]; caption: string }) {
+  const rows = all.filter((r) => !HIDDEN_METHODS.has(r.key));
   const best = modelRow(rows)?.key;
   const cols: { k: keyof MethodScore; h: string; f: (v: Num) => string }[] = [
     { k: "ap", h: "AP", f: dec2 }, { k: "p_at_20", h: "Top 20", f: pct }, { k: "p_at_100", h: "Top 100", f: pct },
