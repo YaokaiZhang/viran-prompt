@@ -18,6 +18,7 @@ from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score
 
+import buyer_canon
 from load import CPV_DIVISIONS, tender_calls
 from rules import RULE_KEYS, fires_at, overlapping
 
@@ -95,6 +96,7 @@ def load_plans(path=None):
     if os.environ.get("PL_DEPT", "0") != "1" and "match" in it.columns:  # plans of a buyer's units (LLM "department")
         it = it[it["match"].fillna("") != "llm_depa"]
     it = it.drop(columns=["update", "match"])
+    it["bkey"] = buyer_canon.canon(it["bkey"])
     for c in ("plan_no", "bkey", "sect", "dv1"):
         it[c] = it[c].astype(object)
     return it.reset_index(drop=True)

@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pandas as pd
 
+import buyer_canon
 import export as ex
 import predict as pr
 from load import LIVE_FROM, TED_SOURCES, load_history, tender_calls
@@ -53,7 +54,8 @@ def sample_record_2026(h, info):
     t = pd.read_parquet(p)
     t = t[t["d"] >= LIVE_FROM].copy()
     t["source"] = "ted_live"
-    sb = set(t["bkey"]) | set(pd.read_parquet(os.path.join(SAMPLE_2026, "sample_buyers.parquet"))["bkey"])
+    t["bkey"] = buyer_canon.canon(t["bkey"])
+    sb = set(t["bkey"]) | set(buyer_canon.canon(pd.read_parquet(os.path.join(SAMPLE_2026, "sample_buyers.parquet"))["bkey"]))
     base = h[h["bkey"].isin(sb) & h["source"].isin(TED_SOURCES) & (h["d"] < LIVE_FROM)]
     ds26 = h[h["bkey"].isin(sb) & (h["source"] == "ted") & (h["d"] >= LIVE_FROM)]
     for c in base.columns:

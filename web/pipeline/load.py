@@ -9,6 +9,8 @@ import unicodedata
 import duckdb
 import pandas as pd
 
+import buyer_canon
+
 TED_SOURCES = ("ted", "ted_archive", "ted_live")
 DEFAULT_TED_CACHE = "/tmp/claude-0/-home-user-viran-prompt/cb198116-8bec-5130-afbb-4f1607772e2c/scratchpad/ted_cache"
 LIVE_FROM = pd.Timestamp("2025-12-01")  # TED archive (ted_history.py) covers 2017-01-01 .. 2025-11-30
@@ -73,7 +75,7 @@ def load(data_dir: str) -> pd.DataFrame:
     n["d"] = pd.to_datetime(n["d"])
     for col in ["lot_end", "awarded_at", "ted_end"]:
         n[col] = pd.to_datetime(n[col], errors="coerce")
-    n["bkey"] = n["country"] + "|" + n["buyer"].map(norm_name)
+    n["bkey"] = buyer_canon.canon(n["country"] + "|" + n["buyer"].map(norm_name))
     n["dv"] = n["cpv"].str[:2]
     n["grp"] = n["cpv"].str[:3]
     n["n2"] = n["nuts"].where(n["nuts"].str.len() >= 4).str[:4]
@@ -130,6 +132,7 @@ def load_history(data_dir: str, n: pd.DataFrame | None = None, cache_dir: str | 
             if col not in df.columns:
                 df[col] = None
         df = df[list(n.columns)].copy()
+        df["bkey"] = buyer_canon.canon(df["bkey"])
         df["source"] = src
         if key == "live":
             df = df[df["d"] >= LIVE_FROM]
