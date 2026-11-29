@@ -4,12 +4,12 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
 import { Opening } from "./visuals";
-import { Timed, GrantVs, RecordScale, BlindTest, HonestChances, ModelInputs, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
+import { Timed, GrantVs, RecordScale, ListDial, HonestChances, ModelInputs, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
 import { MODEL, isFound } from "@/data/model";
-import { SCORED, STOPS, MARGIN, BID_COST, TUNE, TUNE_LEAD, HORIZON, LEADS, fmtMonth, FEATURE_PLAIN } from "@/lib/real";
+import { SCORED, STOPS, MARGIN, BID_COST, TUNE_LEAD, HORIZON, fmtMonth, FEATURE_PLAIN } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
@@ -44,20 +44,14 @@ const RECORD_YEARS = `${MODEL.protocol.archive.note.match(/TED archive \w+ (\d{4
 const H18 = HORIZON.leads[TUNE_LEAD];
 const FAR = TUNE_LEAD; // the furthest lead with the full table
 const TOP100 = Math.round((H18?.model.p100 ?? 0) * 100);
-const AHEAD = LEADS.map((l) => ({ months: Number(l), of100: Math.round(HORIZON.leads[l].model.p100 * 100) }));
+/** List sizes up to 2,000 with the share that came true (horizon.json topk at the furthest lead). */
+const LIST_PTS = Object.entries(H18?.model.topk ?? {}).map(([k, v]) => ({ k: Number(k), right: v.right })).filter((p) => p.k <= 2000).sort((a, b) => a.k - b.k);
 const SCOPE_INFO = [
   `Right = the buyer published a tender in that category within the ${HORIZON.window_months} months we pointed at.`,
   `Tested on ${HORIZON.n_test_months} months (${fmtMonth(HORIZON.tests[0].slice(0, 7))} – ${fmtMonth(HORIZON.tests[1].slice(0, 7))}) the model never saw: each was predicted using only earlier months.`,
   `Scored: every buyer + category with a tender in the ${HORIZON.lookback_months} months before the prediction date.`,
   "This is an MVP and the data does not cover everything yet: the point is to show the data can work.",
 ].filter(Boolean).join("\n");
-/** One hit whose signal and call titles plainly match (shared word stems after the category), one false alarm, one miss. */
-const stems = (s: string | null | undefined) => new Set((s ?? "").split(" – ").slice(2).join(" ").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 5).map((w) => w.slice(0, 5)));
-const overlap = (c: (typeof REAL_CASES.cases)[number]) => { const a = stems(c.signal?.title), b = stems(c.tender?.title); return [...a].filter((w) => b.has(w)).length + ((c.signal?.title ?? "").split(" – ")[1] === (c.tender?.title ?? "").split(" – ")[1] ? 0.5 : 0); };
-const BY = (o: string) => REAL_CASES.cases.filter((c) => c.outcome === o);
-const HIT = [...BY("hit")].filter((c) => c.signal?.url && c.tender?.url).sort((a, b) => overlap(b) - overlap(a))[0];
-const SHOW_CASES = [HIT, BY("false_alarm")[0], BY("missed")[0]].filter((c) => !!c);
-const CASE_COUNTS = `1 of ${BY("hit").length} hits · 1 of ${BY("false_alarm").length} false alarms · 1 of ${BY("missed").length} misses`;
 
 /* ---- Ch 4: grant -> tender (grants.json; real windows only) */
 
@@ -171,7 +165,7 @@ export function Story() {
         sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
-        visual={(c) => <BlindTest clock={c} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
+        visual={(c) => <ListDial clock={c} pts={LIST_PTS} lead={Number(TUNE_LEAD)} info={SCOPE_INFO} />} />
       <Chapter id="ch-4" index={4} kicker="Proof · real data, at scale" title={`Built on\n${((TED + BZP) / 1e6).toFixed(1)}M real\nnotices.`}
         sentence={`Every EU notice from ${RECORD_YEARS.replace("–", " to ")} for the same buyers, plus Poland's national tender portal: ${RATIO_ALL}× the organisers' dataset.`}
         note="Real data"

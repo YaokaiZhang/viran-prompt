@@ -367,6 +367,78 @@ export function BlindTest({ clock, ahead, cases, counts, info, tune, tuneLead }:
   );
 }
 
+/* ------------------------------------------------------------------ 03 · choose your list: precision vs coverage (horizon.json topk) */
+export type ListPoint = { k: number; right: number };
+/** right share at list size k, interpolated on log(k) between the measured sizes */
+function rightAt(pts: ListPoint[], k: number) {
+  if (k <= pts[0].k) return pts[0].right;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (k <= b.k) return lerp(a.right, b.right, (Math.log(k) - Math.log(a.k)) / (Math.log(b.k) - Math.log(a.k)));
+  }
+  return pts[pts.length - 1].right;
+}
+export function ListDial({ clock, pts, lead, info }: { clock: Clock; pts: ListPoint[]; lead: number; info: string }) {
+  const t = useT(clock, 12, 11);
+  const [pick, setPick] = useState<number | null>(null); // index chosen by the viewer, after the play
+  const k0 = pts[0].k, k1 = pts[pts.length - 1].k;
+  const auto = Math.exp(lerp(Math.log(k0), Math.log(k1), easeInOut(seg(t, 7, 10.5))));
+  const k = pick !== null ? pts[pick].k : Math.round(auto);
+  const right = rightAt(pts, k);
+  const hits = Math.round(k * right), alarms = k - hits;
+  const base = Math.round(k0 * pts[0].right);
+  const times = Math.round(hits / base);
+  const w = (k / k1) * 100;
+  const n = (v: number) => v.toLocaleString("en");
+  const appear = ease(t, 0.4, 1);
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center gap-8" style={{ opacity: appear }}>
+      <p className="flex items-center gap-2 border-b border-ink pb-2 text-[15px] text-ink-2">
+        You choose the list · picks for each month, {lead} months ahead <Info text={info} label="How we tested" align="left" />
+      </p>
+      <div className="grid grid-cols-3 gap-6" aria-live="polite">
+        <div>
+          <p className="text-[15px] text-ink-2">Your list</p>
+          <p className="font-[family-name:var(--font-display)] text-[56px] leading-none font-medium tracking-[-0.03em] tabular-nums">{n(k)}</p>
+          <p className="mt-1 text-[15px] text-ink-2">picks a month</p>
+        </div>
+        <div>
+          <p className="text-[15px] text-ink-2">Came true</p>
+          <p className="font-[family-name:var(--font-display)] text-[56px] leading-none font-medium tracking-[-0.03em] text-flow tabular-nums">{n(hits)}</p>
+          <p className="mt-1 text-[15px] text-flow">{Math.round(right * 100)} in 100 right{times > 1 ? ` · ${times}× as many` : ""}</p>
+        </div>
+        <div>
+          <p className="text-[15px] text-ink-2">False alarms</p>
+          <p className="font-[family-name:var(--font-display)] text-[56px] leading-none font-medium tracking-[-0.03em] text-stop tabular-nums">{n(alarms)}</p>
+          <p className="mt-1 text-[15px] text-ink-2">{100 - Math.round(right * 100)} in 100</p>
+        </div>
+      </div>
+      <div>
+        <div className="relative h-12 w-full bg-wash" role="img" aria-label={`${n(k)} picks: ${n(hits)} came true, ${n(alarms)} false alarms.`}>
+          <div className="absolute inset-y-0 left-0 flex" style={{ width: `${w}%` }}>
+            <div className="h-full bg-flow" style={{ width: `${right * 100}%` }} />
+            <div className="h-full bg-stop" style={{ width: `${(1 - right) * 100}%` }} />
+          </div>
+        </div>
+        <div className="relative mt-2 h-10">
+          {pts.map((p, i) => {
+            const on = p.k === k;
+            return (
+              <button key={p.k} type="button" onClick={() => setPick(i)} disabled={t < 11}
+                className={`absolute -translate-x-1/2 text-[14px] tabular-nums underline-offset-4 ${on ? "font-medium text-ink underline" : "text-ink-2 hover:text-ink"} ${i === 0 ? "translate-x-0" : ""} ${i === pts.length - 1 ? "-translate-x-full" : ""}`}
+                style={{ left: `${(p.k / k1) * 100}%` }}>{n(p.k)}</button>
+            );
+          })}
+        </div>
+        <div className="flex justify-between text-[15px]">
+          <span className="text-ink">← Short list: fewer false alarms</span>
+          <span className="text-ink">Long list: more tenders found →</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ 06 · every source takes the same test: the verdicts */
 export type Verdict = { label: string; metric: string; found: boolean };
 export function Verdicts({ clock, rows }: { clock: Clock; rows: Verdict[] }) {
