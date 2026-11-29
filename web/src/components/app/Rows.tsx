@@ -92,7 +92,7 @@ export function StopRow({ s }: { s: Stop }) {
         <span className="t-body block truncate text-ink-2"><span className="mono mr-2 text-[12px] text-ink">{s.country}</span>{s.cpv_label}</span>
       </span>
       <span aria-hidden="true" />
-      <span className="col-span-2 col-start-2 text-[13px] text-stop" title={`${s.awards_counted} awards with a published bid count, each with one bid`}>{s.awards_counted} tenders, one bidder each</span>
+      <span className="col-span-2 col-start-2 text-[13px] text-stop" title={`One supplier won ${s.incumbent_wins} of ${s.awards_counted} awards, each with a single bid`}>Strong incumbent · won {s.incumbent_wins} of {s.awards_counted}</span>
     </Link>
   );
 }

@@ -48,10 +48,10 @@ export type Alert = {
   plan?: { text: string; notice_ref: string; date: string; url: string; in_score: boolean };
 };
 
-/** "Don't bid" item: every award with a published bid count in this cell drew a single bid. */
+/** "Don't bid" item: a strong incumbent (one supplier won >= 2/3 of this cell's awards, each with a single bid). */
 export type Stop = {
   id: string; // "S001"
-  kind: "single_bid_cell";
+  kind: "strong_incumbent";
   buyer: string;
   buyer_slug: string;
   country: string;
@@ -60,7 +60,8 @@ export type Stop = {
   cpv_label: string;
   reason: string;
   awards_counted: number;
-  incumbent: string | null;
+  incumbent_wins: number; // awards won by the most frequent winner
+  incumbent: string | null; // null when the name may be a natural person
   evidence: Evidence[];
 };
 

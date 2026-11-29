@@ -197,7 +197,7 @@ export function BidBook() {
           </div>
           {why && (
             <p id="stop-why" className="tip-in border-b border-[#F2C9C0] bg-stop-wash px-3 py-3 text-[14px] leading-snug">
-              Every past award here that published a bid count drew a single bid. The next tender is likely shaped for the usual winner, so a new bidder rarely wins.
+              One supplier won at least two-thirds of the recent awards here, each with a single bid. A new bidder rarely wins.
             </p>
           )}
           {stops.length === 0 ? (

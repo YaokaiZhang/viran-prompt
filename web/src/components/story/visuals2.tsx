@@ -514,7 +514,7 @@ export function RealBook({ clock, rows, stops, stopCount, margin, bidCost }: { c
           })}
         </ol>
         <div style={{ opacity: ease(t, 3.4, 4) }}>
-          <p className="mt-5 flex justify-between border-b border-dashed border-stop pb-2 text-[15px] text-stop"><span>⊘ Skip: one company always wins alone</span><span>{stopCount} places</span></p>
+          <p className="mt-5 flex justify-between border-b border-dashed border-stop pb-2 text-[15px] text-stop"><span>⊘ Skip: a strong incumbent wins here</span><span>{stopCount} places</span></p>
           <ul>
             {stops.map((s) => (
               <li key={s.id} className={`grid grid-cols-[24px_minmax(0,1fr)_auto] h-[52px] items-center gap-3 border-b border-[#F2C9C0] bg-stop-wash`}>
@@ -523,7 +523,7 @@ export function RealBook({ clock, rows, stops, stopCount, margin, bidCost }: { c
                   <span className="block truncate text-[16px] font-medium" title={s.buyer}>{s.buyer}</span>
                   <span className="block truncate text-[14px] text-ink-2">{s.cpv_label}</span>
                 </span>
-                <span className="pr-2 text-right text-[14px] text-stop">{s.awards_counted} tenders, one bidder each</span>
+                <span className="pr-2 text-right text-[14px] text-stop">won {s.incumbent_wins} of {s.awards_counted}</span>
               </li>
             ))}
           </ul>

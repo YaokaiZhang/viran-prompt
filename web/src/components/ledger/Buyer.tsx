@@ -150,7 +150,7 @@ function StopCard({ s }: { s: Stop }) {
     <div className="relative flex flex-col gap-2 border border-[#F2C9C0] bg-stop-wash p-4 pl-5">
       <span aria-hidden="true" className="hatch-stop absolute inset-y-0 left-0 w-[3px]" />
       <p className="t-label text-stop">⊘ Don&apos;t bid · {s.cpv_label}</p>
-      <p className="text-[14px] leading-snug">{s.awards_counted} awards, every one with a single bid.{s.incumbent && <> Usual winner: <span className="font-medium">{s.incumbent.replace(/\.$/, "")}</span>.</>}</p>
+      <p className="text-[14px] leading-snug">A strong incumbent: {s.incumbent ? <span className="font-medium">{s.incumbent.replace(/\.$/, "")}</span> : "one supplier"} won {s.incumbent_wins} of the last {s.awards_counted} awards, each with a single bid.</p>
       <ul className="t-meta flex flex-wrap gap-x-3 gap-y-1 text-ink-2">
         {s.evidence.filter((e) => e.url).map((e) => <li key={e.notice_ref}><a href={e.url!} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-ink">{fmtDate(e.date)} ↗</a></li>)}
       </ul>

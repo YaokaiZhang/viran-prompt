@@ -162,24 +162,46 @@ def build_alerts(ctx, weights, now, horizon_end, k=60, per_rule_cap=25):
     return alerts
 
 
-def build_stops(ctx, now, k=15):
-    """Cells where every award with a published bid count had exactly one bidder (>= 2 such awards)."""
+# Legal-form words: a winner name without one may be a sole trader's personal name and is not shown.
+LEGAL_FORM_RE = re.compile(
+    r"(\bsp\.? ?z ?o\.? ?o\b|\bs\.? ?a\b|\bs\.? ?k\.? ?a\b|\bsp\.? ?j\b|\bsp\.? ?k\b|\bgmbh\b|\bag\b|\bkg\b|\bug\b|\bse\b|"
+    r"\bb\.? ?v\b|\bn\.? ?v\b|\bltd\b|\blimited\b|\bplc\b|\bllc\b|\binc\b|\bas\b|\ba/s\b|\basa\b|\bab\b|\boy\b|\boyj\b|"
+    r"\ba\.? ?s\b|\bs\.? ?r\.? ?o\b|\bk\.? ?s\b|\bkft\b|\bzrt\b|\bnyrt\b|\bd\.? ?o\.? ?o\b|\bd\.? ?d\b|\bs\.? ?r\.? ?l\b|"
+    r"\bs\.? ?p\.? ?a\b|\bsrl\b|\bsas\b|\bsarl\b|\bsl\b|\bslu\b|\blda\b|\buab\b|\bsia\b|\bou\b|\boü\b|\bad\b|\bead\b|"
+    r"\beood\b|\bood\b|ЕАД|ЕООД|ООД|\bАД\b|Α\.?Ε\.?|Ε\.?Π\.?Ε\.?|ΙΚΕ|Ο\.?Ε\.?|ΕΤΑΙΡΕΙΑ|\bspółka\b|\bsociedade\b|\bsociedad\b|"
+    r"\bassociation\b|\basociatia\b|\bfoundation\b|\bstiftung\b|\binstitut|\buniversit|\bverein\b|\bcooperativ)", re.IGNORECASE)
+
+
+def company_name(w):
+    """The winner's name if it carries a legal form (a company), else None (could be a natural person)."""
+    return w if isinstance(w, str) and LEGAL_FORM_RE.search(w) else None
+
+
+def build_stops(ctx, now, k=15, min_awards=4, min_share=2 / 3):
+    """A strong incumbent: every award with a published bid count had one bidder (>= min_awards such awards),
+    and one company won at least min_share of them."""
     a = ctx.awards[ctx.awards["bids"].notna() & ctx.awards["grp"].notna()]
     g = a.groupby(["bkey", "grp"]).agg(nb=("bids", "size"), mx=("bids", "max"), last=("d", "max"),
-                                         refs=("ref", list), wins=("winners", lambda s: [w for ws in s for w in ws]))
-    g = g[(g["nb"] >= 2) & (g["mx"] == 1)].sort_values(["nb", "last"], ascending=False).head(k)
+                                         refs=("ref", list), wins=("winners", lambda s: [w for ws in s for w in set(ws)]))
+    g = g[(g["nb"] >= min_awards) & (g["mx"] == 1)].copy()
+    g["top"] = g["wins"].map(lambda w: int(pd.Series(w).value_counts().iloc[0]) if w else 0)
+    g = g[g["top"] >= min_share * g["nb"]].sort_values(["nb", "last"], ascending=False).head(k)
     out = []
     for i, ((bk, grp), r) in enumerate(g.iterrows(), 1):
-        wins = pd.Series(r["wins"]).value_counts() if r["wins"] else pd.Series(dtype=int)
-        inc = wins.index[0] if len(wins) else None
-        ev = [ctx.ev_item(ref, f"Award with a single bid{' (won by ' + ', '.join(ctx.by_ref.loc[ref]['winners'][:2]) + ')' if len(ctx.by_ref.loc[ref]['winners']) else ''}: “{clean_title(ctx.by_ref.loc[ref]['title'])}”") for ref in r["refs"][-4:]]
+        inc = company_name(pd.Series(r["wins"]).value_counts().index[0])
+
+        def won(ref):
+            ws = [company_name(w) for w in ctx.by_ref.loc[ref]["winners"][:2]]
+            ws = [w for w in ws if w]
+            return f" (won by {', '.join(ws)})" if ws else ""
+        ev = [ctx.ev_item(ref, f"Award with a single bid{won(ref)}: “{clean_title(ctx.by_ref.loc[ref]['title'])}”") for ref in r["refs"][-4:]]
         out.append({
-            "id": f"S{i:03d}", "kind": "single_bid_cell", "buyer": ctx.names[bk], "buyer_slug": slug(bk),
+            "id": f"S{i:03d}", "kind": "strong_incumbent", "buyer": ctx.names[bk], "buyer_slug": slug(bk),
             "country": bk.split("|")[0], "cpv_division": grp[:2], "cpv_group": grp,
             "cpv_label": CPV_DIVISIONS.get(grp[:2], f"CPV {grp[:2]}"),
-            "reason": f"All {int(r['nb'])} awards with a published bid count in this category drew a single bid"
-                      + (f"; most frequent winner: {inc}" if inc else "") + ". Expect an incumbent-shaped tender.",
-            "awards_counted": int(r["nb"]), "incumbent": inc, "evidence": ev,
+            "reason": f"One supplier{' (' + inc + ')' if inc else ''} won {int(r['top'])} of the last {int(r['nb'])} awards in this category, "
+                      "each with a single bid.",
+            "awards_counted": int(r["nb"]), "incumbent_wins": int(r["top"]), "incumbent": inc, "evidence": ev,
         })
     return out
 
