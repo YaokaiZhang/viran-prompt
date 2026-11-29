@@ -186,16 +186,16 @@ export function Story() {
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
         visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
-      <Chapter id="ch-6" index={6} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
+      <Chapter id="ch-6" index={6} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
+        sentence={`A logistic regression over ${MODEL.features.length} plain inputs, trained on what really happened in earlier months, so its chances match reality.`}
+        link={{ href: "/proof", label: "How the model works ↗" }}
+        note="Real model"
+        visual={(c) => <ModelInputs clock={c} inputs={TOP_INPUTS} total={MODEL.features.length} info={MODEL_INFO} />} />
+      <Chapter id="ch-7" index={7} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
         sentence="Plug in any new data and it runs through the same test on past months."
         link={{ href: "/proof", label: "Every test ↗" }}
         note="Real results"
         visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
-      <Chapter id="ch-7" index={7} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
-        sentence={`A logistic regression over ${MODEL.features.length} plain inputs, trained only on months before each test month.`}
-        link={{ href: "/proof", label: "How the model works ↗" }}
-        note="Real model"
-        visual={(c) => <ModelInputs clock={c} inputs={TOP_INPUTS} total={MODEL.features.length} info={MODEL_INFO} />} />
       <Chapter id="ch-8" index={8} kicker="Clear reasons" title={"Every alert\nshows why."}
         sentence="Every alert lists its 3 reasons and the notices behind them."
         link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
