@@ -4,7 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
 import { Opening } from "./visuals";
-import { Timed, GrantVs, BlindTest, HonestChances, ModelInputs, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
+import { Timed, GrantVs, RecordScale, BlindTest, HonestChances, ModelInputs, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
@@ -34,6 +34,8 @@ const GH = REAL_GRANTS.headline;
 const BZP = GH.bzp_notices, GRANTS = GH.projects_scored;
 /** The backtest runs on the TED record: how many times the organisers' dataset it is. */
 const RATIO = Math.round(TED / DATASET);
+/** What the product is built on: TED + Poland's tender portal, per organisers' notice (the test itself runs on TED only: RATIO). */
+const RATIO_ALL = Math.round((TED + BZP) / DATASET);
 /** "2017–2026": first year of the TED archive (model.json protocol note) to the last live notice (meta.json). */
 const RECORD_YEARS = `${MODEL.protocol.archive.note.match(/TED archive \w+ (\d{4})/)?.[1] ?? ""}–${(REAL_META.sources as { live?: { last: string } }).live?.last.slice(0, 4) ?? ""}`;
 
@@ -107,9 +109,9 @@ const LINKS = [
   { href: "/grants", title: "Grant → tender", meta: "Polish grants and the tenders that follow them" },
   { href: "/proof", title: "Proof", meta: "How well it predicts, and the ideas that failed" },
 ];
-const CHAPTERS = ["The problem", "Follow the money", "The test", "Honest chances", "Add a source", "How the model works", "Every alert shows why", "The bid book"];
+const CHAPTERS = ["The problem", "Follow the money", "The test", "The data", "Honest chances", "Add a source", "How the model works", "Every alert shows why", "The bid book"];
 
-/** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
+/** The story: 9 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story() {
   const gl = useWebGL();
   const reduced = useReducedMotion();
@@ -169,28 +171,37 @@ export function Story() {
         sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
-        visual={(c) => <BlindTest clock={c} scale={{ dataset: DATASET, test: TED }} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
-      <Chapter id="ch-4" index={4} kicker="Proof · honest chances" title={"When we say\n30%, about\n30% happen."}
+        visual={(c) => <BlindTest clock={c} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
+      <Chapter id="ch-4" index={4} kicker="Proof · real data, at scale" title={`Built on\n${((TED + BZP) / 1e6).toFixed(1)}M real\nnotices.`}
+        sentence={`Every EU notice from ${RECORD_YEARS.replace("–", " to ")} for the same buyers, plus Poland's national tender portal: ${RATIO_ALL}× the organisers' dataset.`}
+        note="Real data"
+        visual={(c) => (
+          <RecordScale clock={c} dataset={DATASET} ratio={RATIO_ALL} foot={`+ ${n0(GRANTS)} Polish government grants (chapter 2)`} parts={[
+            { label: `TED, the EU's tender site · ${RECORD_YEARS}`, n: TED, fill: "#0E8A57" },
+            { label: "Poland's tender portal", n: BZP, fill: "#1DBF73" },
+          ]} />
+        )} />
+      <Chapter id="ch-5" index={5} kicker="Proof · honest chances" title={"When we say\n30%, about\n30% happen."}
         sentence="We grouped every prediction by the chance we gave it, then counted how many really happened."
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
         visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
-      <Chapter id="ch-5" index={5} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
+      <Chapter id="ch-6" index={6} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
         sentence="Plug in any new data and it runs through the same test on past months."
         link={{ href: "/proof", label: "Every test ↗" }}
         note="Real results"
         visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
-      <Chapter id="ch-6" index={6} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
+      <Chapter id="ch-7" index={7} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
         sentence={`A logistic regression over ${MODEL.features.length} plain inputs, trained only on months before each test month.`}
         link={{ href: "/proof", label: "How the model works ↗" }}
         note="Real model"
         visual={(c) => <ModelInputs clock={c} inputs={TOP_INPUTS} total={MODEL.features.length} info={MODEL_INFO} />} />
-      <Chapter id="ch-7" index={7} kicker="Clear reasons" title={"Every alert\nshows why."}
+      <Chapter id="ch-8" index={8} kicker="Clear reasons" title={"Every alert\nshows why."}
         sentence="Every alert lists its 3 reasons and the notices behind them."
         link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
         note="Real alert"
         visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} evidence={WHY_EVIDENCE} />} />
-      <Chapter id="ch-8" index={8} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
+      <Chapter id="ch-9" index={9} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
         sentence={`${REAL_ALERTS.alerts.length} tenders coming and ${REAL_ALERTS.stops.length} to skip, on real buyers, ranked by the € you could earn.`}
         link={{ href: "/app", label: "Open the bid book ↗" }}
         note="Real alerts"
@@ -219,7 +230,7 @@ export function Story() {
           ))}
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
-          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–8: real measurements · Chapter 1: illustration</p>
+          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–9: real measurements · Chapter 1: illustration</p>
           <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED {RECORD_YEARS} · Polish grants (Polski Ład) and the BZP portal · tested and left out: Polish procurement plans, EIB loans, Kohesio, RRF payments</p>
         </footer>
       </section>

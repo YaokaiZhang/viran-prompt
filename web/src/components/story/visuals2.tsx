@@ -9,12 +9,21 @@ import type { Clock } from "./Chapter";
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** Loop time for an SVG visual: `loop` seconds, frozen at `still` when not playing. */
+/**
+ * Time for an SVG visual. It plays once from 0 when its chapter first comes into view, then holds on
+ * `still` (the finished frame) for good, also when the chapter scrolls out and back in.
+ * Reduced motion: the finished frame straight away. (`loop` is kept for the callers' timings.)
+ */
 export function useT(c: Clock, loop: number, still: number) {
+  void loop;
   const reduced = useReducedMotion();
-  const t = useLoopClock(c.active && !reduced, c.t0, still);
-  if (reduced || !c.active) return still;
-  return t % loop;
+  const done = useRef(false);
+  useLoopClock(c.active && !reduced && !done.current, c.t0, still); // re-renders every frame while playing
+  if (reduced || done.current || !c.active) return still;
+  // elapsed time read directly: the clock's first value is `still`, which would end the play at once
+  const t = Math.max(0, (performance.now() - c.t0) / 1000);
+  if (t >= still) { done.current = true; return still; }
+  return t;
 }
 
 /** Drives an older p-based visual (0..1) from time: plays over `dur`, holds, loops. */
@@ -228,7 +237,7 @@ const M2 = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round
 
 /* ------------------------------------------------------------------ 02 · the data we added: one square = the organisers' whole dataset */
 export type RecordPart = { label: string; n: number; fill: string; opacity?: number };
-export function RecordScale({ clock, dataset, parts, ratio }: { clock: Clock; dataset: number; parts: RecordPart[]; ratio: number }) {
+export function RecordScale({ clock, dataset, parts, ratio, foot }: { clock: Clock; dataset: number; parts: RecordPart[]; ratio: number; foot?: string }) {
   const t = useT(clock, 10, 8);
   const fade = 1 - seg(t, 9.3, 9.9);
   const sq = 38, gap = 8, cols = 10, gx0 = 300, gy0 = 110;
@@ -251,8 +260,9 @@ export function RecordScale({ clock, dataset, parts, ratio }: { clock: Clock; da
         })}
         <g opacity={ease(t, 5, 5.8)}>
           <text x={40} y={470} fontFamily="var(--font-display)" fontWeight={500} fontSize={120} letterSpacing={-5} fill={C.flow}>{`${ratio}×`}</text>
-          <T x={44} y={504} size={15} weight={500} mono={false} track={false} fill={C.flow}>what we added</T>
+          <T x={44} y={504} size={15} weight={500} mono={false} track={false} fill={C.flow}>the organisers&apos; dataset</T>
         </g>
+        {foot && <T x={gx0} y={534 + parts.length * 30 + 8} size={15} mono={false} track={false} fill={C.ink2} opacity={ease(t, 4.4, 5)}>{foot}</T>}
         {parts.map((p, i) => (
           <g key={p.label} opacity={ease(t, 1.6 + i * 1.1, 2.2 + i * 1.1)}>
             <rect x={gx0} y={520 + i * 30} width={16} height={16} fill={p.fill} opacity={p.opacity ?? 1} />
@@ -300,8 +310,8 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const ymLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const addMonths = (ym: string, k: number) => { const i = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + k; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`; };
 const said = (p: number | null) => (p == null ? "—" : p >= 0.5 ? "likely" : p >= 0.2 ? "possible" : "unlikely");
-export function BlindTest({ clock, scale, ahead, cases, counts, info }: {
-  clock: Clock; scale: { dataset: number; test: number }; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string;
+export function BlindTest({ clock, ahead, cases, counts, info }: {
+  clock: Clock; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string;
 }) {
   const t = useT(clock, 12, 10);
   const fade = 1 - seg(t, 11.3, 11.9);
@@ -312,20 +322,6 @@ export function BlindTest({ clock, scale, ahead, cases, counts, info }: {
   };
   return (
     <div className="absolute inset-0 flex flex-col justify-center gap-10" style={{ opacity: fade }}>
-      <div role="group" aria-label={`Organisers' dataset ${M2(scale.dataset)} notices; our test ${M2(scale.test)} notices.`}>
-        <ul>
-          {[{ label: "Organisers' dataset", v: scale.dataset, ours: false }, { label: "Our test", v: scale.test, ours: true }].map((b, i) => {
-            const k = easeInOut(seg(t, 0.1 + i * 0.3, 1.1 + i * 0.3));
-            return (
-              <li key={b.label} className="grid h-8 grid-cols-[320px_minmax(0,1fr)_64px] items-center gap-4">
-                <span className={`text-[16px] ${b.ours ? "font-medium text-ink" : "text-ink-2"}`}>{b.label}</span>
-                <span className="relative h-4"><span className="absolute inset-y-0 left-0 block" style={{ width: `${(b.v / scale.test) * 100 * k}%`, minWidth: 3, background: b.ours ? C.flow : C.ink }} /></span>
-                <span className={`text-right font-[family-name:var(--font-mono)] text-[16px] font-medium ${b.ours ? "text-flow" : "text-ink"}`}>{b.v < 1e5 ? `${(b.v / 1e3).toFixed(1)}k` : M2(b.v)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
       <div style={{ opacity: ease(t, 1.2, 1.8) }} role="group" aria-label={`How far ahead: ${ahead.map((a) => `${a.months} months, ${a.of100} of 100`).join("; ")}.`}>
         <p className="flex items-center gap-2 border-b border-ink pb-2 text-[15px] text-ink-2">How far ahead · of our top 100 picks each month, came true <Info text={info} label="How we tested" align="left" /></p>
         <div className="mt-3 grid" style={{ gridTemplateColumns: `repeat(${ahead.length}, minmax(0, 1fr))` }}>

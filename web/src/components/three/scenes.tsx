@@ -60,7 +60,7 @@ export function SceneOpening({ active, t0, phone, pins }: SceneProps) {
   return (
     <>
       <ViewRig min={[-1.2, 0, -1.1]} max={[7.3, 3.2, 1.5]} yaw={phone ? 1.0 : 0.5} pitch={phone ? 0.5 : 0.36} margin={phone ? 1.12 : 1.0} />
-      <Pot3D plan={PLAN1} active={active} t0={t0} seed={11} onFrame={(i) => (info.current = i)} />
+      <Pot3D plan={PLAN1} active={active} t0={t0} seed={11} once onFrame={(i) => (info.current = i)} />
       {/* the timeline: money moves early, the notice is published late */}
       <Bar from={[1.5, 0.004, 0.95]} to={[6.6, 0.004, 0.95]} w={0.03} />
       {P1_LANDS.map((x) => <Bar key={x} from={[x, 0, 1.25]} to={[x, 0.004, 1.4]} w={0.018} color="#9a9a9a" />)}

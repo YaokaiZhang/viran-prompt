@@ -61,6 +61,7 @@ export function Pot3D({
   position,
   scale = 1,
   showSheets = true,
+  once = false,
 }: {
   plan: PotPlan;
   active: boolean;
@@ -71,6 +72,8 @@ export function Pot3D({
   position?: [number, number, number];
   scale?: number;
   showSheets?: boolean;
+  /** Play once from t0, then hold on `plan.still` for good (story chapters). The Cover loops. */
+  once?: boolean;
 }) {
   const K = kit();
   const H = heap(seed);
@@ -124,10 +127,18 @@ export function Pot3D({
   }, [H, N]);
 
   const frozen = useRef<number | null>(null);
+  const played = useRef(false);
   useFrame(() => {
     if (!active && frozen.current !== null) return;
     const now = performance.now();
-    const t = active ? (((now - t0) / 1000) % plan.loop + plan.loop) % plan.loop : (plan.still ?? plan.drainStart + plan.drainDur * 0.35);
+    const stillT = plan.still ?? plan.drainStart + plan.drainDur * 0.35;
+    // play-once holds on the last moment before the loop resets: every sheet has landed
+    const holdT = once ? plan.resetStart - 0.02 : stillT;
+    let t: number;
+    if (once && played.current) t = holdT;
+    else if (!active) t = holdT;
+    else if (once) { const e = (now - t0) / 1000; if (e >= holdT) { played.current = true; t = holdT; } else t = Math.max(0, e); }
+    else t = (((now - t0) / 1000) % plan.loop + plan.loop) % plan.loop;
     frozen.current = active ? null : t;
     const { land, dep, grp, arrive, targets, flight } = sched;
     const fallFrom = plan.fallFrom ?? 4.6, spread = plan.fallSpread ?? 0.35, fallDur = plan.fallDur ?? 0.55;

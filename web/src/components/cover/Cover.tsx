@@ -112,7 +112,6 @@ export function Cover() {
           )}
           <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} onReady={() => setReady(true)} />
           <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Money left to spend</span></div>
-          <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Spent month by month</span></div>
           <div ref={labels.tender} className="pin" data-side="up" data-tone="flow"><i /><b /><span className="t-meta">Tenders, months ahead</span></div>
         </div>
       ) : gl === false || reduced ? (
@@ -151,7 +150,7 @@ export function Cover() {
           <span className="enter-arrow" aria-hidden="true">→</span>
         </Link>
         <button type="button" onClick={enter} className="cover-fade t-label mt-4 inline-flex h-11 items-center gap-3 border border-ink px-4 hover:bg-ink hover:text-paper md:mt-5" style={{ ["--d" as string]: "860ms" }} data-ink="">
-          See how it works in 8 steps <span aria-hidden="true">↓</span>
+          See how it works in 9 steps <span aria-hidden="true">↓</span>
         </button>
       </div>
     </section>
