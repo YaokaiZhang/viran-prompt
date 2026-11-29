@@ -488,7 +488,7 @@ export function RealBook({ clock, rows, stops, stopCount, margin, bidCost }: { c
       </div>
       <div>
         <div className={`grid ${COLS} gap-3 border-b border-ink pb-2 text-[14px] text-ink-2`}>
-          <span>#</span><span>Buyer · what they&apos;ll buy</span><span>When</span><span className="text-right">Chance</span><span className="text-right">You win</span><span className="text-right">Value</span><span className="text-right">€ you could earn</span>
+          <span>#</span><span>Buyer · what they&apos;ll buy</span><span>When</span><span className="text-right">Chance</span><span className="text-right" title="From the number of bids on the buyer's last award, plus you">You win</span><span className="text-right">Value</span><span className="text-right">€ you could earn</span>
         </div>
         <ol>
           {rows.map((r, i) => {

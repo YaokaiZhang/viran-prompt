@@ -202,7 +202,7 @@ export function Story() {
         note="Real alert"
         visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} evidence={WHY_EVIDENCE} />} />
       <Chapter id="ch-9" index={9} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
-        sentence={`${REAL_ALERTS.alerts.length} tenders coming and ${REAL_ALERTS.stops.length} to skip, on real buyers, ranked by the € you could earn.`}
+        sentence={`${REAL_ALERTS.alerts.length} tenders coming on real buyers, ranked by the € you could earn: the chance it comes, and your chance to win against last time's bidders.`}
         link={{ href: "/app", label: "Open the bid book ↗" }}
         note="Real alerts"
         visual={(c) => <RealBook clock={c} rows={BOOK} stops={STOPS.slice(0, 2)} stopCount={STOPS.length} margin={MARGIN} bidCost={BID_COST} />} />
