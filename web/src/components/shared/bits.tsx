@@ -52,7 +52,7 @@ export function ProbPips({ p }: { p: number }) {
       <span className="inline-flex gap-[3px]" aria-hidden="true">
         {Array.from({ length: 5 }, (_, i) => <span key={i} className={`block h-2.5 w-1.5 ${i < n ? "bg-ink" : "bg-ghost"}`} />)}
       </span>
-      <span className="mono text-[13px]" aria-hidden="true">{Math.round(p * 100)}%</span>
+      <span className="mono text-[13px]" aria-hidden="true">{p >= 0.995 ? ">99%" : `${Math.round(p * 100)}%`}</span>
     </span>
   );
 }

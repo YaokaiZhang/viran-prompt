@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleKey } from "@/data/real";
 import { PageHeader } from "./AppShell";
-import { HorizonStrip } from "./HorizonStrip";
+import { HorizonStrip, FORECAST_END, ymOf } from "./HorizonStrip";
+import { TuneLine } from "@/components/story/visuals2";
 import { BidHeader, BidRow, StopRow } from "./Rows";
 import { AlertDrawer } from "./AlertDrawer";
 import { usePresence, useFlip } from "./useFlip";
@@ -11,17 +12,15 @@ import { RuleChip } from "@/components/shared/Rule";
 import { Term } from "@/components/shared/Term";
 import { EmptyState, Odometer } from "@/components/shared/bits";
 import { eur } from "@/lib/motion";
-import { MODEL } from "@/data/model";
 import { REAL_META } from "@/data/real";
-import { ACTIVE_RULES, BID_COST, countryName, fmtMonth, MARGIN, monthIndex, RULE_SHORT, SCORED as ALERTS, STOPS, VALUE_CAP, type Scored } from "@/lib/real";
+import { HORIZON, TUNE, TUNE_LEAD, ACTIVE_RULES, BID_COST, countryName, fmtMonth, MARGIN, monthIndex, RULE_SHORT, SCORED as ALERTS, STOPS, VALUE_CAP, type Scored } from "@/lib/real";
 
 type Sort = "ev" | "lead" | "p";
 const COUNTRIES = Array.from(new Set([...ALERTS, ...STOPS].map((a) => a.country))).sort();
 const CATEGORIES = Array.from(new Set(ALERTS.map((a) => a.cpv_label))).sort();
 const RULES = ACTIVE_RULES.filter((k) => ALERTS.some((a) => a.rules.includes(k)));
 const RECORD = (REAL_META.sources as { record_notices?: number } | undefined)?.record_notices ?? 0;
-const TEST_MONTHS = MODEL.protocol.archive.scored_months ?? MODEL.protocol.archive.cutoffs.length;
-const SOURCE_LINE = `Scored on ${(RECORD / 1e6).toFixed(2)}M TED notices + the dataset · backtested on ${TEST_MONTHS} months`;
+const SOURCE_LINE = `${(RECORD / 1e6).toFixed(2)}M TED notices + the organisers' data · tested on ${HORIZON.n_test_months} past months`;
 /** null expected € (no value published) sorts last, then by chance. */
 const byEv = (a: Scored, b: Scored) => (b.ev ?? -Infinity) - (a.ev ?? -Infinity) || b.pWindow - a.pWindow;
 
@@ -98,24 +97,22 @@ export function BidBook() {
         kicker={SOURCE_LINE}
         title="Bid book"
         right={
-          <div className="flex items-end gap-6 md:gap-10">
+          <div className="flex items-end gap-8 md:gap-12">
             <div>
-              <p className="t-meta text-ink-2"><Term k="Sum of the expected margin of every alert worth bidding on, as if you bid on all of them. Open an alert to see how it is counted.">Expected margin · if you bid on all {worth.length}</Term></p>
-              <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
-              <button type="button" aria-expanded={formula} aria-controls="ev-formula" onClick={() => setFormula((v) => !v)} className="tap t-meta mt-2 inline-flex items-center gap-1 text-ink-2 underline underline-offset-4 hover:text-ink">
-                Ranked by expected € · formula <span aria-hidden="true" className="mono">{formula ? "−" : "+"}</span>
+              <p className="t-fig whitespace-nowrap text-flow" style={{ fontSize: 36 }}><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /> <span className="text-ink">tenders coming by {fmtMonth(ymOf(FORECAST_END))}</span></p>
+              <button type="button" aria-expanded={formula} aria-controls="ev-formula" onClick={() => setFormula((v) => !v)} className="tap mt-2 inline-flex items-center gap-1 text-[15px] text-ink-2 underline underline-offset-4 hover:text-ink">
+                Ranked by € you could earn · how <span aria-hidden="true" className="mono">{formula ? "−" : "+"}</span>
               </button>
             </div>
-            <div><p className="t-meta text-ink-2">Alerts</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
-            <div><p className="t-meta text-ink-2">Don&apos;t bid</p><p className="t-fig mt-2 text-stop"><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p></div>
+            <div><p className="t-fig whitespace-nowrap text-stop" style={{ fontSize: 36 }}><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p><p className="mt-2 text-[15px] text-ink-2">to skip</p></div>
           </div>
         }
       />
 
       {formula && (
         <div id="ev-formula" className="tip-in border-t border-ink bg-flow-wash">
-          <p className="page mono flex flex-wrap items-center gap-x-2 gap-y-1 py-3 text-[13px]">
-            <span className="font-medium text-flow">Expected €</span> = chance of a call in the window × win chance 1 ÷ (last bids + 1) × the buyer&apos;s last value (capped at {eur(VALUE_CAP, 0)}) × your margin {Math.round(MARGIN * 100)}% − bid cost {eur(BID_COST)}
+          <p className="page flex flex-wrap items-center gap-x-2 gap-y-1 py-3 text-[15px]">
+            <span className="font-medium text-flow">€ you could earn</span> = chance of the tender × your chance to win (1 in bidders + 1) × the buyer&apos;s last value (up to {eur(VALUE_CAP, 0)}) × your margin {Math.round(MARGIN * 100)}% − bid cost {eur(BID_COST)}
           </p>
         </div>
       )}
@@ -123,7 +120,7 @@ export function BidBook() {
       <section aria-label="Horizon" className="border-t border-ink">
         <div className="page py-3">
           <div className="mb-1 flex items-baseline justify-between gap-4">
-            <h2 className="t-label text-ink-2">Expected margin by peak month</h2>
+            <h2 className="text-[15px] text-ink-2">€ you could earn, by month</h2>
             {month
               ? <button type="button" onClick={() => setMonth(null)} className="tap t-meta text-flow underline underline-offset-4">Showing {fmtMonth(month)} · clear</button>
               : <span className="t-meta text-mute">Click a month to filter</span>}
@@ -141,13 +138,20 @@ export function BidBook() {
           <div className="scroll-x -mx-4 flex items-center gap-6 px-4 md:mx-0 md:px-0">
             <Select label="Country" value={country} onChange={setCountry} options={[["ALL", "All"], ...COUNTRIES.map((c) => [c, countryName(c)] as [string, string])]} />
             <Select label="Category" value={category} onChange={setCategory} options={[["ALL", "All"], ...CATEGORIES.map((c) => [c, c] as [string, string])]} />
-            <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "Expected €"], ["lead", "Soonest"], ["p", "Chance"]]} />
+            <Select label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} options={[["ev", "€ you could earn"], ["lead", "Soonest"], ["p", "Chance"]]} />
           </div>
         </div>
       </div>
 
       <div className="page grid gap-x-6 gap-y-10 border-t border-ink pt-4 pb-16 xl:grid-cols-12">
-        <section aria-label="Ranked opportunities" className="xl:col-span-8">
+        <section aria-label="Ranked opportunities" className="xl:col-span-9">
+          <details className="group mb-3">
+            <summary className="tap flex h-10 cursor-pointer list-none items-center gap-2 text-[15px] text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="mono inline-block transition-transform group-open:rotate-90">›</span>
+              Fewer false alarms, or fewer misses?
+            </summary>
+            <TuneLine tune={TUNE} lead={Number(TUNE_LEAD)} className="mb-2" />
+          </details>
           <BidHeader />
           {worth.length === 0 && list.every((e) => e.leaving) ? (
             <EmptyState line="No alerts here." linkLabel="Clear filters" onClick={clear} />
@@ -184,9 +188,9 @@ export function BidBook() {
             </div>
           )}
         </section>
-        <section aria-labelledby="stop-title" className="xl:col-span-4">
+        <section aria-labelledby="stop-title" className="xl:col-span-3">
           <div className="flex h-9 items-center justify-between border-b border-stop">
-            <h2 id="stop-title" className="t-label text-stop">⊘ Don&apos;t bid here · {stops.length}</h2>
+            <h2 id="stop-title" className="t-label text-stop">⊘ Skip these · {stops.length}</h2>
             <button type="button" aria-expanded={why} aria-controls="stop-why" onClick={() => setWhy((v) => !v)} className="tap t-meta inline-flex h-9 items-center gap-1 text-stop underline underline-offset-4 hover:text-ink">
               Why? <span aria-hidden="true" className="mono">{why ? "−" : "+"}</span>
             </button>

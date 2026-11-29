@@ -5,10 +5,10 @@ import { eur } from "@/lib/motion";
 import { fmtMonth, monthIndex, NOW_MONTH, SCORED, type Scored } from "@/lib/real";
 
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const ymOf = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+export const ymOf = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
 /** Last month the model forecasts (the last month of any alert's p_month). */
-const FORECAST_END = Math.max(...SCORED.flatMap((a) => Object.keys(a.p_month ?? {}).map(monthIndex)), ...SCORED.map((a) => monthIndex(a.window.to)));
+export const FORECAST_END = Math.max(...SCORED.flatMap((a) => Object.keys(a.p_month ?? {}).map(monthIndex)), ...SCORED.map((a) => monthIndex(a.window.to)));
 const peakOf = (a: Scored) => monthIndex(a.peak_month ?? a.window.from);
 
 /**

@@ -4,6 +4,7 @@
  */
 import { REAL_ALERTS, REAL_META, type Alert, type RuleKey, type Tier } from "@/data/real";
 import { eur } from "@/lib/motion";
+import horizonJson from "@/data/horizon.json";
 
 /* ---------------- rules ---------------- */
 export const RULE_SHORT: Record<RuleKey, string> = {
@@ -55,10 +56,10 @@ export function fmtWindowShort(w: { from: string; to: string }) {
 export const windowMonths = (w: { from: string; to: string }) => monthsBetween(w.from, w.to) + 1;
 
 /* ---------------- model tiers ---------------- */
-export const TIER_LABEL: Record<Tier, string> = { likely: "Likely", watch: "Watch" };
+export const TIER_LABEL: Record<Tier, string> = { likely: "Likely", watch: "Possible" };
 export const TIER_TIP: Record<Tier, string> = {
   likely: "Chance of 50% or more in the peak month. In the walk-forward test about two in three such flags came true.",
-  watch: "Chance of 20–50% in the peak month. Worth watching; fewer of these come true.",
+  watch: "Chance of 20–50% in the peak month. Possible: fewer of these come true.",
 };
 /** Months of p_month in order, as [ym, p]. */
 export const monthChances = (a: Alert): [string, number][] => Object.entries(a.p_month ?? {}).sort(([x], [y]) => x.localeCompare(y));
@@ -159,3 +160,39 @@ export function shortReason(text: string) {
   for (const [re, f] of rules) { const m = text.match(re); if (m) return f(m); }
   return text;
 }
+
+/** One chance format everywhere: ">99%" at the top (never "100%"), else a whole percent. */
+export const fmtChance = (p: number) => (p >= 0.995 ? ">99%" : `${Math.round(p * 100)}%`);
+
+/** A share as a plain "n in d" (smallest denominator up to 10 that is within 0.02, else the closest). */
+export function inN(v: number) {
+  let best = { n: 0, d: 1, e: Infinity };
+  for (let d = 2; d <= 10; d++) {
+    const n = Math.max(1, Math.round(v * d)), e = Math.abs(n / d - v);
+    if (e <= 0.02 && best.e > 0.02) { best = { n, d, e }; break; }
+    if (e < best.e) best = { n, d, e };
+  }
+  return `${best.n} in ${best.d}`;
+}
+
+/* ---------------- the 3-month backtest by how far ahead (horizon.json) ---------------- */
+type TopK = Record<string, { right: number; caught: number }>;
+type HRow = { p100: number; false_alarms_top100: number; ap: number; topk?: TopK };
+export type HorizonFile = { window_months: number; lookback_months: number; n_test_months: number; tests: string[]; leads: Record<string, { model: HRow; calls_12m: HRow }> };
+export const HORIZON = horizonJson as unknown as HorizonFile;
+/** Leads in months, ascending ("3", "6", "12", "18"). */
+export const LEADS = Object.keys(HORIZON.leads).sort((a, b) => Number(a) - Number(b));
+/** The furthest lead that has the list-size table. */
+export const TUNE_LEAD = [...LEADS].reverse().find((l) => HORIZON.leads[l].model.topk) ?? LEADS[0];
+
+/** Fewer false alarms or fewer misses, by list size (horizon.json topk at TUNE_LEAD): a short list vs a long one. */
+export const TUNE: { want: string; take: number; right: number; times: number | null }[] = (() => {
+  const tk = HORIZON.leads[TUNE_LEAD]?.model.topk;
+  if (!tk) return [];
+  const ks = Object.keys(tk).map(Number).sort((a, b) => a - b);
+  const short = ks[0], long = ks.find((k) => k >= 2000) ?? ks[ks.length - 1];
+  return [
+    { want: "Want fewer false alarms?", take: short, right: Math.round(tk[short].right * 100), times: null },
+    { want: "Want to miss less?", take: long, right: Math.round(tk[long].right * 100), times: Math.round(tk[long].caught / tk[short].caught) },
+  ];
+})();

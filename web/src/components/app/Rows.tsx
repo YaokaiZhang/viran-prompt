@@ -8,7 +8,7 @@ import { eur } from "@/lib/motion";
 import type { Tier } from "@/data/real";
 import { fmtMoney, fmtMonth, fmtWindow, fmtWindowShort, shortReason, TIER_LABEL, TIER_TIP, type Scored } from "@/lib/real";
 
-export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_176px_148px_96px_116px_80px]";
+export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_160px_112px_88px_80px_128px]";
 
 /** Model tier: "Likely" (solid) or "Watch" (outline). Hover explains it. */
 export function TierTag({ t }: { t: Tier }) {
@@ -21,7 +21,6 @@ export function TierTag({ t }: { t: Tier }) {
 }
 
 /** "MAR 27" */
-const shortMonth = (ym: string) => fmtWindowShort({ from: ym, to: ym });
 
 const TIP_WINDOW = "When the call is expected to be published.";
 const TIP_CHANCE = "Chance the buyer publishes at least one call in this category during the 3-month window (not per month).";
@@ -32,7 +31,7 @@ const TIP_EV = "Chance in window × your win chance × value × your margin − 
 export function BidHeader() {
   return (
     <div className={`t-meta hidden h-12 items-center gap-4 border-b border-ink leading-tight text-ink-2 md:grid ${ROW_COLS}`}>
-      <span>#</span><span>Buyer / what they&apos;ll buy</span><span><Term k={TIP_WHY}>Why</Term></span><span><Term k={TIP_WINDOW}>Window · peak</Term></span><span className="leading-[1.7]"><Term k={TIP_CHANCE}>Chance in window</Term></span><span className="text-right"><Term k={TIP_VALUE} align="right">Value</Term></span><span className="text-right"><Term k={TIP_EV} align="right">Expected €</Term></span>
+      <span>#</span><span>Buyer / what they&apos;ll buy</span><span><Term k={TIP_WHY}>Why</Term></span><span><Term k={TIP_WINDOW}>When</Term></span><span><Term k={TIP_CHANCE}>Chance</Term></span><span className="text-right"><Term k={TIP_VALUE} align="right">Value</Term></span><span className="text-right"><Term k={TIP_EV} align="right">€ you could earn</Term></span>
     </div>
   );
 }
@@ -67,14 +66,13 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Scored; rank: num
         </span>
         <span className="flex flex-col whitespace-nowrap md:order-4" title={fmtWindow(a.window)}>
           <span className="mono text-[12px]">{fmtWindowShort(a.window)}</span>
-          {a.peak_month && <span className="t-meta text-ink-2" title={`Highest chance in ${fmtMonth(a.peak_month)}: ${Math.round(a.probability * 100)}% that month`}>peak {shortMonth(a.peak_month)} · {Math.round(a.probability * 100)}%</span>}
         </span>
         <span className="md:order-5"><ProbPips p={a.pWindow} /></span>
       </span>
       <span className="hidden text-right md:order-6 md:block">
         <span className="mono block text-[13px]">{fmtMoney(a.value, a.currency)}</span>
         {a.capped
-          ? <span className="t-meta block text-ink-2" title="Large values are usually multi-year ceilings; counted up to €50M.">capped at {eur(a.valueUsed!, 0)}</span>
+          ? <span className="t-meta block text-ink-2" title={`Large values are usually multi-year ceilings; counted up to ${eur(a.valueUsed!, 0)}.`}>capped</span>
           : a.converted && a.valueEur !== null && <span className="t-meta block text-ink-2" title="Rough rate, only to rank">≈ {eur(a.valueEur)}</span>}
       </span>
     </div>
@@ -93,8 +91,8 @@ export function StopRow({ s }: { s: Stop }) {
         <span className="t-body block truncate font-medium" title={s.buyer}>{s.buyer}</span>
         <span className="t-body block truncate text-ink-2"><span className="mono mr-2 text-[12px] text-ink">{s.country}</span>{s.cpv_label}</span>
       </span>
-      <span className="mono pt-0.5 text-right text-[13px] text-stop" title={`${s.awards_counted} awards with a published bid count, each with one bid`}>{s.awards_counted} awards,<br />1 bidder each</span>
-      {s.incumbent && <span className="t-meta col-span-2 col-start-2 truncate text-stop" title={s.incumbent}>Usual winner: {s.incumbent}</span>}
+      <span aria-hidden="true" />
+      <span className="col-span-2 col-start-2 text-[13px] text-stop" title={`${s.awards_counted} awards with a published bid count, each with one bid`}>{s.awards_counted} tenders, one bidder each</span>
     </Link>
   );
 }
