@@ -94,7 +94,6 @@ export function Cover() {
   }, [enter, gone, skipped]);
 
   if (skipped) return null;
-  const empty = phase === "EMPTY";
 
   return (
     <section
@@ -123,12 +122,7 @@ export function Cover() {
       ) : null}
 
       {/* corner meta */}
-      <p className="t-label absolute top-4 left-4 md:top-12 md:left-12">Drawdown <span className="t-meta ml-2 text-ink-2">Viran PromptHack 05</span></p>
-      <p aria-live="polite" className={`t-meta absolute top-12 left-1/2 hidden -translate-x-1/2 transition-colors duration-[240ms] md:block ${empty ? "text-stop" : "text-ink"}`}>
-        {reduced ? "A buyer's fund of public money" : phase === "EMPTY" ? "⊘ Fund empty: no more tenders here" : phase === "FILLING" ? "A buyer receives public money ···" : "The money leaves as tenders ···"}
-      </p>
-      <p className="t-meta absolute top-4 right-4 md:top-12 md:right-12">{FACTS.viran.tenders.toLocaleString("en-US")} real EU tenders · {FACTS.viran.countries} countries</p>
-      <p className="t-meta absolute bottom-4 left-4 inline-flex h-6 items-center border border-ink px-2 text-ink md:bottom-12 md:left-12">Illustration</p>
+      <p className="t-label absolute top-4 left-4 md:top-12 md:left-12">Drawdown</p>
 
       {/* headline */}
       <div className="pointer-events-none absolute top-[12svh] left-4 right-4 md:top-[20svh] md:left-12">
@@ -145,9 +139,6 @@ export function Cover() {
 
       {/* call to action: the big button opens the product; the story is one quiet step away */}
       <div className="absolute right-4 bottom-10 left-4 flex flex-col items-end md:right-12 md:bottom-[84px]">
-        <p className="cover-fade t-body mb-3 text-right text-ink max-md:max-w-[40ch] max-md:text-[13px] max-md:leading-snug md:mb-4 md:whitespace-nowrap" style={{ ["--d" as string]: "640ms" }}>
-          For suppliers: the buyers likely to tender next, ranked by the € you can expect to win.
-        </p>
         <Link
           href="/app"
           onPointerEnter={(e) => e.pointerType === "mouse" && setFast(true)}
