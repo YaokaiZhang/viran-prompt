@@ -70,6 +70,7 @@ export function SceneOpening({ active, t0, phone, pins }: SceneProps) {
       <Shadow x={P1_PUB + 0.62} z={0.75} w={2} d={1.2} o={0.35} />
       <Anchor el={pins[0]} at={(v) => v.set(P1_LANDS[0] - 0.2, 0.004, 1.75)} />
       <Anchor el={pins[1]} at={(v) => v.set(P1_PUB, 2.1, 0.95)} />
+      <Anchor el={pins[2]} at={(v) => v.set(0, JAR.top + 0.25, 0)} />
     </>
   );
 }

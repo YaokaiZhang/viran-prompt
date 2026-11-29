@@ -100,7 +100,7 @@ export function BidBook() {
         right={
           <div className="flex items-end gap-6 md:gap-10">
             <div>
-              <p className="t-meta text-ink-2"><Term k="Sum of the expected € of the alerts worth bidding on. Open an alert to see how it is counted.">You can expect to win</Term></p>
+              <p className="t-meta text-ink-2"><Term k="Sum of the expected margin of every alert worth bidding on, as if you bid on all of them. Open an alert to see how it is counted.">Expected margin · if you bid on all {worth.length}</Term></p>
               <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
               <button type="button" aria-expanded={formula} aria-controls="ev-formula" onClick={() => setFormula((v) => !v)} className="tap t-meta mt-2 inline-flex items-center gap-1 text-ink-2 underline underline-offset-4 hover:text-ink">
                 Ranked by expected € · formula <span aria-hidden="true" className="mono">{formula ? "−" : "+"}</span>
@@ -121,9 +121,9 @@ export function BidBook() {
       )}
 
       <section aria-label="Horizon" className="border-t border-ink">
-        <div className="page py-4 md:py-6">
+        <div className="page py-3">
           <div className="mb-1 flex items-baseline justify-between gap-4">
-            <h2 className="t-label text-ink-2">Calls expected per month</h2>
+            <h2 className="t-label text-ink-2">Expected margin by peak month</h2>
             {month
               ? <button type="button" onClick={() => setMonth(null)} className="tap t-meta text-flow underline underline-offset-4">Showing {fmtMonth(month)} · clear</button>
               : <span className="t-meta text-mute">Click a month to filter</span>}

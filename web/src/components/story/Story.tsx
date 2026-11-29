@@ -4,12 +4,13 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
 import { Opening } from "./visuals";
-import { Timed, MoneyShare, GrantLag, RecordScale, HitRate, Verdicts, AlertWhy, RealBook, type Verdict, type Knob } from "./visuals2";
+import { Timed, MoneyShare, GrantLag, RecordScale, BlindTest, Verdicts, AlertWhy, RealBook, type Verdict, type Knob } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META, REAL_EU_CYCLE } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
-import { MODEL, modelRow, rulesRow, isFound } from "@/data/model";
-import { SCORED, STOPS, MARGIN, BID_COST } from "@/lib/real";
+import { MODEL, rulesRow, isFound } from "@/data/model";
+import scopeJson from "@/data/scope.json";
+import { SCORED, STOPS, MARGIN, BID_COST, VALUE_CAP } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
@@ -41,13 +42,37 @@ const RECORD_YEARS = `${MODEL.protocol.archive.note.match(/TED archive \w+ (\d{4
 /* ---- Ch 3: the blind test (model.json) + real dated cases (cases.json) */
 const P = MODEL.protocol.archive;
 const MONTHS = P.scored_months ?? P.cutoffs.length;
-const PREDICTIONS = (P.pairs_per_month ?? 0) * MONTHS;
-const mA = modelRow(MODEL.methods.archive), rA = rulesRow(MODEL.methods.archive), m26 = modelRow(MODEL.methods.ted2026);
-const HITS = REAL_CASES.cases.filter((c) => c.outcome === "hit");
-/** Three hits from three different countries, each with both links. */
-const SHOW_CASES = HITS.filter((c) => c.signal?.url && c.tender?.url).filter((c, i, a) => a.findIndex((d) => d.country === c.country) === i).slice(0, 3);
-const count = (o: string) => REAL_CASES.cases.filter((c) => c.outcome === o).length;
-const CASE_COUNTS = `${count("hit")} hits · ${count("false_alarm")} false alarms · ${count("missed")} misses shown`;
+const rA = rulesRow(MODEL.methods.archive);
+/* Headline scores on the selected test data only (scope.json: pairs with a recent call, decided at the cut-off). */
+type ScopeRow = { ap: number; p100: number; p500: number; lik_prec: number; lik_rec: number; lik_flags: number; base: number; rows_pm: number };
+type ScopeFile = { rule: string; lookback_months: number; protocols: Record<"archive" | "ted2026", { scoped: { logit: ScopeRow; calls_12m: ScopeRow } } | undefined> };
+const SCOPE = scopeJson as unknown as ScopeFile;
+const SA = SCOPE.protocols.archive?.scoped;
+const PREDICTIONS_SCOPED = (SA?.logit.rows_pm ?? 0) * MONTHS;
+const TOP_BARS = [
+  SA && { label: "Ours", v: SA.logit.p100, ours: true },
+  SA && { label: "Busy buyer: called in the last 12 months", v: SA.calls_12m.p100 },
+  rA && { label: "Usual rules (on all pairs)", v: rA.p_at_100 ?? 0 },
+].filter((b): b is { label: string; v: number; ours?: boolean } => !!b);
+const ap2 = (v: number) => v.toFixed(2);
+const RANK_BARS = SA ? [
+  { label: "Ours", v: SA.logit.ap, ours: true, text: ap2(SA.logit.ap) },
+  { label: "Busy buyer: called in the last 12 months", v: SA.calls_12m.ap, text: ap2(SA.calls_12m.ap) },
+  { label: "A random list", v: SA.logit.base, text: ap2(SA.logit.base) },
+] : [];
+const SCOPE_INFO = [
+  `Scored: ${SCOPE.rule.toLowerCase()} (buyer + category), decided on the prediction date and applied the same way in training and test.`,
+  "Calls our sources could not have seen are left out.",
+  `Walk-forward: each of the ${MONTHS} months is scored by a model trained only on earlier months, so it never saw the months it is scored on.`,
+  "The usual-rules bar is on all pairs. This is an MVP and data coverage is not complete: the point is to show that the data can work.",
+].join("\n");
+/** One hit whose signal and call titles plainly match (shared word stems after the category), one false alarm, one miss. */
+const stems = (s: string | null | undefined) => new Set((s ?? "").split(" – ").slice(2).join(" ").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 5).map((w) => w.slice(0, 5)));
+const overlap = (c: (typeof REAL_CASES.cases)[number]) => { const a = stems(c.signal?.title), b = stems(c.tender?.title); return [...a].filter((w) => b.has(w)).length + ((c.signal?.title ?? "").split(" – ")[1] === (c.tender?.title ?? "").split(" – ")[1] ? 0.5 : 0); };
+const BY = (o: string) => REAL_CASES.cases.filter((c) => c.outcome === o);
+const HIT = [...BY("hit")].filter((c) => c.signal?.url && c.tender?.url).sort((a, b) => overlap(b) - overlap(a))[0];
+const SHOW_CASES = [HIT, BY("false_alarm")[0], BY("missed")[0]].filter((c) => !!c);
+const CASE_COUNTS = `1 of ${BY("hit").length} hits · 1 of ${BY("false_alarm").length} false alarms · 1 of ${BY("missed").length} misses`;
 
 /* ---- Ch 4: grant -> tender (grants.json; real windows only) */
 const WIN = REAL_GRANTS.windows;
@@ -58,8 +83,11 @@ const EFF = REAL_EU_CYCLE.effects;
 const QUARTERS = REAL_EU_CYCLE.eu_total.map((q) => ({ q: q.q, share: q.share, partial: q.partial ?? (q.q === REAL_EU_CYCLE.partial_quarter.q ? (true as const) : undefined) }));
 const CYCLE_CHIPS = [
   { k: "RAMP · 2025 VS 2024", v: x(EFF.ramp_2025_vs_2024.ratio) },
-  { k: "CLIFF · OCT–NOV 2026 VS 2025", v: x(EFF.cliff_octnov_2026_vs_2025.ratio) },
+  { k: "DROP · OCT–NOV 2026 VS 2025 · 2 MONTHS", v: x(EFF.cliff_octnov_2026_vs_2025.ratio) },
 ];
+const PQ = REAL_EU_CYCLE.partial_quarter;
+/** "2026-Q4 · to 27 Nov" style label for the dashed (incomplete) quarter. */
+const PARTIAL_LABEL = `${PQ.q} · ${PQ.days.toUpperCase()}`;
 
 /* ---- Ch 6: every source takes the same test (model.json tested_sources + the two found ones) */
 const TS = MODEL.tested_sources;
@@ -68,12 +96,12 @@ const tsRow = (key: string, metric: (d: string) => string | undefined): Verdict 
   return s ? { label: s.label.replace(/\s*\(.*\)\s*/, "").replace(/ annual /, " "), metric: metric(s.detail) ?? "", found: isFound(s.verdict) } : null;
 };
 const VERDICTS: Verdict[] = [
-  { label: "Polish government grants", metric: `${pct(GH.within_12m)} → a tender within 12 months`, found: true },
-  { label: "EU money cycle", metric: `${x(EFF.ramp_2025_vs_2024.ratio)} ramp · ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} cliff`, found: true },
-  tsRow("pl_plans", (d) => { const m = d.match(/AP all pairs ([\d.]+) -> ([\d.]+)/); return m ? `score ${m[1]} → ${m[2]}` : undefined; }),
-  tsRow("eib", (d) => { const m = d.match(/ratio ([\d.]+) \(95% CI ([\d.]+)-([\d.]+)\)/); return m ? `calls ×${m[1]} (CI ${m[2]}–${m[3]})` : undefined; }),
-  tsRow("cohesion", (d) => (/no step/i.test(d) ? "no step when a project starts" : undefined)),
-  tsRow("rrf", (d) => { const m = d.match(/r ≈ (-?[\d.]+)/); return m ? `r ≈ ${m[1].replace("-", "−")}` : undefined; }),
+  { label: "Polish government grants", metric: `${pct(GH.within_12m)} get a tender within 12 months`, found: true },
+  { label: "EU money cycle", metric: `${x(EFF.ramp_2025_vs_2024.ratio)} in the ramp · ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} in the drop`, found: true },
+  tsRow("pl_plans", () => "no gain in accuracy"),
+  tsRow("eib", () => "calls didn't move after a loan"),
+  tsRow("cohesion", () => "calls didn't move when a project starts"),
+  tsRow("rrf", () => "no link to EU-funded calls"),
 ].filter((v): v is Verdict => !!v);
 
 /* ---- Ch 7: one real alert, its 3 reasons and the notices behind them (alerts.json) */
@@ -86,14 +114,24 @@ const WHY_EVIDENCE = (() => {
   return [pin, call, ...ev].filter((e, i, a): e is NonNullable<typeof e> => !!e && a.indexOf(e) === i).slice(0, 2);
 })();
 const FEATURES = REAL_META.model?.features.length ?? MODEL.features.length;
+/** Reconciles ch3 and the knob: the top 100 a month vs every flag at the "likely" threshold. */
+const LIKELY_TIER = MODEL.tiers.find((t) => t.key === "likely");
+const RECONCILE = SA && LIKELY_TIER ? `Top 100 a month: ${pct(SA.logit.p100)} came true · all ${n0(SA.logit.lik_flags)} flags a month at p ≥ ${LIKELY_TIER.threshold}: ${pct(SA.logit.lik_prec)}` : "";
 /** The threshold knob: each tier (model.json tiers), plus the strictest point of the PR curve above them. */
 const KNOB: Knob[] = (() => {
   const tiers = MODEL.tiers.filter((t) => t.precision != null && t.recall != null)
-    .map((t) => ({ threshold: t.threshold, precision: t.precision!, recall: t.recall!, fp: MODEL.pr_curve.find((p) => p.threshold === t.threshold)?.fp ?? null, tier: t.key }));
+    .map((t) => { const pr = MODEL.pr_curve.find((p) => p.threshold === t.threshold); return { threshold: t.threshold, precision: t.precision!, recall: t.recall!, fp: pr?.fp ?? null, fn: pr?.fn ?? null, tier: t.key }; });
   const top = Math.max(...tiers.map((t) => t.threshold));
   const strict = [...MODEL.pr_curve].filter((p) => p.threshold > top && p.precision != null && p.recall != null).sort((a, b) => b.threshold - a.threshold)[0];
-  return [...tiers, ...(strict ? [{ threshold: strict.threshold, precision: strict.precision!, recall: strict.recall!, fp: strict.fp }] : [])].sort((a, b) => a.threshold - b.threshold);
+  // the "likely" stop is quoted next to ch3's top-100 score, so it uses the same selected test data (scope.json)
+  const scoped = (k: Knob): Knob => {
+    if (k.tier !== "likely" || !SA) return k;
+    const L = SA.logit, tp = L.lik_flags * L.lik_prec;
+    return { ...k, precision: L.lik_prec, recall: L.lik_rec, fp: Math.round(L.lik_flags - tp), fn: L.lik_rec > 0 ? Math.round(tp / L.lik_rec - tp) : null };
+  };
+  return [...tiers, ...(strict ? [{ threshold: strict.threshold, precision: strict.precision!, recall: strict.recall!, fp: strict.fp, fn: strict.fn }] : [])].map(scoped).sort((a, b) => a.threshold - b.threshold);
 })();
+const KNOB_INFO = `${SCOPE_INFO.split("\n").slice(0, 3).join("\n")}\nThe p ≥ ${LIKELY_TIER?.threshold ?? ""} stop uses these scored pairs; the other stops are on all pairs.`;
 
 /* ---- Ch 8: the real bid book (lib/real.ts expected €) */
 const BOOK = [...SCORED].filter((a) => a.ev !== null && a.ev > 0).sort((a, b) => (b.ev ?? 0) - (a.ev ?? 0)).slice(0, 6);
@@ -146,16 +184,15 @@ export function Story() {
       {gl && !reduced && <StoryCanvas />}
       <ProgressRail labels={CHAPTERS} />
       <Chapter id="ch-1" index={1} gate three kicker="The problem" title={"Suppliers arrive\ntoo late."}
-        sentence="They find a tender the day it is published, with 35 days to answer. The buyer decided to buy months earlier."
+        sentence="They find a tender the day it is published, with about a month to answer. The buyer decided to buy months earlier."
         note="Illustration"
         visual={(c) => (
-          <Visual3D scene="opening" {...c} label="A fund of public money drains into tenders months before the notice is published; suppliers usually arrive on publication day."
-            pins={[{ text: "Buyer starts planning · months before", tone: "flow", side: "down" }, { text: "Published · 35 days to answer", side: "up" }]}
+          <Visual3D scene="opening" {...c} label="The drawdown: a fund of public money drains into tenders months before the notice is published; suppliers usually arrive on publication day."
+            pins={[{ text: "Buyer starts planning · months before", tone: "flow", side: "down" }, { text: "Published · about a month to answer", side: "up" }, { text: "The drawdown", side: "up" }]}
             fallback={<Timed clock={c} dur={8} render={(p) => <Opening p={p} />} />} />
         )} />
       <Chapter id="ch-2" index={2} kicker="Proof · the record" title={"We rebuilt\nthe record."}
-        sentence={`The dataset holds ${n0(DATASET)} notices, about ${pct(DATASET_SHARE, 1)} of its buyers' calls. We added ${M(TED)} TED notices (${RECORD_YEARS}) for the same buyers, ${M(BZP)} Polish national notices and ${M(GRANTS)} Polish grants: ${RATIO}× the data.`}
-        status={{ tone: "measured", text: "Measured · notice counts" }}
+        sentence={`The dataset holds ${n0(DATASET)} notices, about ${pct(DATASET_SHARE, 1)} of its buyers' calls.`}
         note="Real data"
         visual={(c) => (
           <RecordScale clock={c} dataset={DATASET} share={DATASET_SHARE} parts={[
@@ -164,15 +201,13 @@ export function Story() {
             { label: "Polish government grants", n: GRANTS, fill: "#1DBF73", opacity: 0.45 },
           ]} />
         )} />
-      <Chapter id="ch-3" index={3} kicker="Proof · the blind test" title={`Tested on ${MONTHS}\nmonths it\nnever saw.`}
-        sentence={`${M(PREDICTIONS)} buyer × category × month predictions, scored against what was published. Of our top 100 each month, ${pct(mA?.p_at_100)} came true${m26 ? ` (${pct(m26.p_at_100)} in 2026)` : ""}. The usual rules (planned-purchase notice, contract runs out, regular cadence): ${pct(rA?.p_at_100)}.`}
-        status={{ tone: "measured", text: "Walk-forward · no peeking" }}
+      <Chapter id="ch-3" index={3} kicker={`Proof · ${MONTHS} months it never saw`} title={"The top is easy.\nEvery pair\nis not."}
+        sentence={SA ? `Any busy-buyer list gets the top 100 right. Across all ${M(PREDICTIONS_SCOPED)} scored predictions, ours ranks the list better: ${ap2(SA.logit.ap)} vs ${ap2(SA.calls_12m.ap)}.` : ""}
         link={{ href: "/proof", label: "The full test ↗" }}
-        note="Real results · TED"
-        visual={(c) => <HitRate clock={c} ours={mA?.p_at_100 ?? 0} ours26={m26?.p_at_100 ?? null} rules={rA?.p_at_100 ?? 0} months={MONTHS} cases={SHOW_CASES} counts={CASE_COUNTS} />} />
+        note="Real results · TED walk-forward"
+        visual={(c) => <BlindTest clock={c} top={TOP_BARS} rank={RANK_BARS} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
       <Chapter id="ch-4" index={4} kicker="Creativity · a new signal" title={"The grant names\nthe project."}
-        sentence={`${n0(GRANTS)} Polish government grants matched to tenders on the national portal: ${pct(GH.within_12m)} got a matching tender within 12 months, typically ${GH.median_lag_months} months after the award (${pct(GH.before_12m, 1)} in the 12 months before).`}
-        status={{ tone: "measured", text: "Tested · found (Poland)" }}
+        sentence={`When Poland awards a local grant, the tender follows. We matched ${n0(GRANTS)} grants to the national portal.`}
         link={{ href: "/cliff#grant-tender", label: "Grant → tender, in detail ↗" }}
         note="Real data · BZP"
         visual={(c) => (
@@ -180,26 +215,25 @@ export function Story() {
             foot={[`MEDIAN LAG ${GH.median_lag_months} MONTHS AFTER THE AWARD`, `${n0(GRANTS)} GRANTS · ${n0(BZP)} NATIONAL NOTICES · ${REAL_GRANTS.period.grants}`]} />
         )} />
       <Chapter id="ch-5" index={5} kicker="Creativity · market size" title={"Money sets\nthe size of\nthe market."}
-        sentence={`EU-funded calls follow the EU budget: up ${x(EFF.ramp_2025_vs_2024.ratio)} in the 2025 ramp, down ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} in Oct–Nov 2026 as the recovery fund ends. We tell suppliers which markets grow and shrink before the calls appear.`}
-        status={{ tone: "measured", text: "Tested · found (market level)" }}
+        sentence="EU-funded calls rise and fall with the EU budget: the 2025 ramp, then the drop as the recovery fund ends."
         link={{ href: "/cliff", label: "The cycle by country ↗" }}
         note="Real data · TED"
-        visual={(c) => <MoneyShare clock={c} quarters={QUARTERS} chips={CYCLE_CHIPS} />} />
+        visual={(c) => <MoneyShare clock={c} quarters={QUARTERS} chips={CYCLE_CHIPS} partialLabel={PARTIAL_LABEL} />} />
       <Chapter id="ch-6" index={6} kicker="Creativity · repeatable" title={"Every source\ntakes the\nsame test."}
-        sentence="A new source goes into the same backtest and gets a verdict. Found: grants, the money cycle. No lift, kept out of the score: procurement plans, EIB loans, EU cohesion projects, recovery-fund payments."
+        sentence={`Each new source is tested before it counts: ${VERDICTS.filter((v) => v.found).length} found, ${VERDICTS.filter((v) => !v.found).length} kept out.`}
         link={{ href: "/proof", label: "Every test ↗" }}
         note="Real verdicts"
         visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
       <Chapter id="ch-7" index={7} kicker="Interpretability" title={"Every alert\nshows why."}
-        sentence={`One linear formula over ${FEATURES} named features. Each alert lists its top 3 reasons with their weight and links to the notices behind them.`}
+        sentence={`One linear score (${FEATURES} named weights) → a chance. Each alert shows its top 3 reasons and the notices behind them.`}
         link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
         note="Real alert"
-        visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} features={FEATURES} evidence={WHY_EVIDENCE} knob={KNOB} />} />
+        visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} features={FEATURES} evidence={WHY_EVIDENCE} knob={KNOB} reconcile={RECONCILE} info={KNOB_INFO} />} />
       <Chapter id="ch-8" index={8} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
-        sentence={`Expected € = chance of the call × chance to win (from the last bid count) × the buyer's last value × your margin − the cost of a bid. ${REAL_ALERTS.alerts.length} alerts and ${REAL_ALERTS.stops.length} places not to bid, on real buyers.`}
+        sentence={`${REAL_ALERTS.alerts.length} alerts and ${REAL_ALERTS.stops.length} places not to bid, on real buyers, ranked by the margin you can expect.`}
         link={{ href: "/app", label: "Open the bid book ↗" }}
-        note="Real alerts · top by expected €"
-        visual={(c) => <RealBook clock={c} rows={BOOK} stops={STOPS.slice(0, 2)} stopCount={STOPS.length} margin={MARGIN} bidCost={BID_COST} />} />
+        note="Real alerts · top by expected margin"
+        visual={(c) => <RealBook clock={c} rows={BOOK} stops={STOPS.slice(0, 2)} stopCount={STOPS.length} margin={MARGIN} bidCost={BID_COST} cap={VALUE_CAP} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
         <h2 id="enter-title" className="sr-only">Enter the product</h2>
