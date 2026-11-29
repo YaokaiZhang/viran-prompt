@@ -1,0 +1,112 @@
+{
+ "generated": "2026-11-29",
+ "_definition": "Test-data selection for the headline scores. Scored: (buyer, CPV division) pairs with at least one call for tenders in the 36 months before the cut-off, decided from data available at the cut-off only and applied the same way to training and test months. Labels: a call in the scored month (cut-off + 3) in the complete TED record of the dataset's buyers; calls our sources could not have seen are excluded (see coverage.json). Same walk-forward protocol and model as model.json. 'full' = every candidate pair, for reference.",
+ "rule": "Pairs with a call in the last 36 months",
+ "lookback_months": 36,
+ "protocols": {
+  "archive": {
+   "scoped": {
+    "logit": {
+     "ap": 0.4118,
+     "p100": 0.956,
+     "p500": 0.812,
+     "r2000": 0.2184,
+     "lik_prec": 0.654,
+     "lik_rec": 0.161,
+     "lik_flags": 1266,
+     "base": 0.0925,
+     "rows_pm": 45030
+    },
+    "calls_12m": {
+     "ap": 0.3831,
+     "p100": 0.956,
+     "p500": 0.802,
+     "r2000": 0.2157,
+     "lik_prec": 0.677,
+     "lik_rec": 0.1442,
+     "lik_flags": 1096,
+     "base": 0.0925,
+     "rows_pm": 45030
+    }
+   },
+   "full": {
+    "logit": {
+     "ap": 0.3894,
+     "p100": 0.95,
+     "p500": 0.809,
+     "r2000": 0.2179,
+     "lik_prec": 0.659,
+     "lik_rec": 0.1586,
+     "lik_flags": 1238,
+     "base": 0.0769,
+     "rows_pm": 58183
+    },
+    "calls_12m": {
+     "ap": 0.3627,
+     "p100": 0.957,
+     "p500": 0.801,
+     "r2000": 0.2156,
+     "lik_prec": 0.679,
+     "lik_rec": 0.1436,
+     "lik_flags": 1087,
+     "base": 0.0769,
+     "rows_pm": 58183
+    }
+   }
+  },
+  "ted2026": {
+   "scoped": {
+    "logit": {
+     "ap": 0.4109,
+     "p100": 0.982,
+     "p500": 0.817,
+     "r2000": 0.2055,
+     "lik_prec": 0.643,
+     "lik_rec": 0.1705,
+     "lik_flags": 1518,
+     "base": 0.0914,
+     "rows_pm": 51803
+    },
+    "calls_12m": {
+     "ap": 0.3791,
+     "p100": 0.967,
+     "p500": 0.821,
+     "r2000": 0.201,
+     "lik_prec": 0.659,
+     "lik_rec": 0.1461,
+     "lik_flags": 1271,
+     "base": 0.0914,
+     "rows_pm": 51803
+    }
+   },
+   "full": {
+    "logit": {
+     "ap": 0.3905,
+     "p100": 0.982,
+     "p500": 0.817,
+     "r2000": 0.205,
+     "lik_prec": 0.648,
+     "lik_rec": 0.1693,
+     "lik_flags": 1496,
+     "base": 0.0753,
+     "rows_pm": 67221
+    },
+    "calls_12m": {
+     "ap": 0.3598,
+     "p100": 0.965,
+     "p500": 0.82,
+     "r2000": 0.2007,
+     "lik_prec": 0.653,
+     "lik_rec": 0.1503,
+     "lik_flags": 1319,
+     "base": 0.0753,
+     "rows_pm": 67221
+    }
+   }
+  }
+ },
+ "keys": {
+  "logit": "Drawdown model",
+  "calls_12m": "Busy buyer: calls in the last 12 months"
+ }
+}
