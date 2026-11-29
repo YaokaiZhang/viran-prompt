@@ -1,17 +1,17 @@
 {
- "generated": "2026-11-28",
+ "generated": "2026-11-29",
  "_definition": "Measured by web/pipeline/coverage_eval.py with the same model, walk-forward protocol and cut-offs as model.json (lead 3: scored month = cut-off + 3). A call = a (buyer, CPV division) pair with at least one call for tenders in the scored month in the complete TED record of the dataset's buyers (calls and covered_calls count pair-months; call_tenders counts tenders). Strict coverage: our sources held at least one notice of any type for that buyer and division published before the cut-off. Loose coverage: our sources held at least one earlier notice from that buyer in any division. Sources = the provided dataset (TED and national portals) + TED archive 2017-2025 + TED 2026 file; notices published on or after the cut-off never count. Uncovered calls are removed from the positives; candidate pairs that are only uncovered positives are removed from the candidate set, not counted as negatives. Precision = true positives / flags; flags only ever come from candidate pairs (pairs with a TED notice in the 5 years before the cut-off), and every candidate pair is covered by construction, so precision, P@k and AP over candidates cannot change: only recall (and ap_all_positives, which charges calls outside the candidate set as never found) change. ceiling = share of the universe's calls that are candidates. Tiers: likely p >= 0.5, watch p >= 0.2 (watch includes likely); flags_per_month per scored month. Full = the headline universe of model.json; covered numbers are a diagnostic, not the result.",
  "limits": "False positives may not all be real: a flagged pair whose call was published only on a national portal (below the EU threshold, or not republished on TED) counts as a miss here, because labels come from TED alone. National portal data was not fetched for this check, so precision may be understated by an unknown amount.",
  "full_matches_model_json": {
   "archive": {
-   "ap": 0.39,
-   "p_at_100": 0.951,
-   "recall_at_2000": 0.218
+   "ap": 0.394,
+   "p_at_100": 0.957,
+   "recall_at_2000": 0.22
   },
   "ted2026": {
-   "ap": 0.391,
-   "p_at_100": 0.983,
-   "recall_at_2000": 0.205
+   "ap": 0.393,
+   "p_at_100": 0.978,
+   "recall_at_2000": 0.207
   }
  },
  "protocols": {
@@ -41,248 +41,248 @@
    "scored_months": 20,
    "universes": {
     "full": {
-     "calls": 102789,
-     "covered_calls": 102789,
+     "calls": 102642,
+     "covered_calls": 102642,
      "share_covered": 1.0,
      "call_tenders": 157249,
      "covered_call_tenders": 157249,
      "share_covered_tenders": 1.0,
-     "candidate_rows": 1160071,
-     "ap": 0.39,
-     "p_at_20": 0.988,
-     "p_at_100": 0.951,
-     "p_at_500": 0.809,
-     "recall_at_2000": 0.218,
-     "ap_all_positives": 0.339,
-     "ceiling": 0.869,
+     "candidate_rows": 1149269,
+     "ap": 0.394,
+     "p_at_20": 0.99,
+     "p_at_100": 0.957,
+     "p_at_500": 0.816,
+     "recall_at_2000": 0.22,
+     "ap_all_positives": 0.344,
+     "ceiling": 0.874,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.158,
-       "flags_per_month": 1234
+       "precision": 0.661,
+       "recall": 0.163,
+       "flags_per_month": 1263
       },
       {
        "key": "watch",
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.376,
-       "flags_per_month": 5214
+       "recall": 0.382,
+       "flags_per_month": 5280
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.148,
-       "recall": 0.708,
-       "flags": 24542,
-       "fp": 20900,
-       "fn": 1498
+       "precision": 0.149,
+       "recall": 0.713,
+       "flags": 24485,
+       "fp": 20827,
+       "fn": 1474
       },
       {
        "threshold": 0.1,
-       "precision": 0.238,
-       "recall": 0.547,
-       "flags": 11803,
-       "fp": 8992,
-       "fn": 2328
+       "precision": 0.239,
+       "recall": 0.552,
+       "flags": 11857,
+       "fp": 9025,
+       "fn": 2300
       },
       {
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.376,
-       "flags": 5214,
-       "fp": 3281,
-       "fn": 3206
+       "recall": 0.382,
+       "flags": 5280,
+       "fp": 3319,
+       "fn": 3171
       },
       {
        "threshold": 0.3,
-       "precision": 0.477,
-       "recall": 0.279,
-       "flags": 3009,
-       "fp": 1573,
-       "fn": 3703
+       "precision": 0.478,
+       "recall": 0.285,
+       "flags": 3061,
+       "fp": 1599,
+       "fn": 3670
       },
       {
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.158,
-       "flags": 1234,
-       "fp": 420,
-       "fn": 4326
+       "precision": 0.661,
+       "recall": 0.163,
+       "flags": 1263,
+       "fp": 429,
+       "fn": 4297
       },
       {
        "threshold": 0.7,
-       "precision": 0.806,
-       "recall": 0.082,
-       "flags": 526,
-       "fp": 102,
-       "fn": 4716
+       "precision": 0.808,
+       "recall": 0.086,
+       "flags": 545,
+       "fp": 104,
+       "fn": 4692
       }
      ]
     },
     "strict": {
-     "calls": 102789,
-     "covered_calls": 90572,
-     "share_covered": 0.881,
+     "calls": 102642,
+     "covered_calls": 90888,
+     "share_covered": 0.885,
      "call_tenders": 157249,
-     "covered_call_tenders": 142961,
-     "share_covered_tenders": 0.909,
-     "candidate_rows": 1160071,
-     "ap": 0.39,
-     "p_at_20": 0.988,
-     "p_at_100": 0.951,
-     "p_at_500": 0.809,
-     "recall_at_2000": 0.248,
-     "ap_all_positives": 0.385,
-     "ceiling": 0.986,
+     "covered_call_tenders": 143541,
+     "share_covered_tenders": 0.913,
+     "candidate_rows": 1149269,
+     "ap": 0.394,
+     "p_at_20": 0.99,
+     "p_at_100": 0.957,
+     "p_at_500": 0.816,
+     "recall_at_2000": 0.249,
+     "ap_all_positives": 0.388,
+     "ceiling": 0.987,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.18,
-       "flags_per_month": 1234
+       "precision": 0.661,
+       "recall": 0.184,
+       "flags_per_month": 1263
       },
       {
        "key": "watch",
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.427,
-       "flags_per_month": 5214
+       "recall": 0.432,
+       "flags_per_month": 5280
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.148,
-       "recall": 0.804,
-       "flags": 24542,
-       "fp": 20900,
-       "fn": 887
+       "precision": 0.149,
+       "recall": 0.805,
+       "flags": 24485,
+       "fp": 20827,
+       "fn": 886
       },
       {
        "threshold": 0.1,
-       "precision": 0.238,
-       "recall": 0.621,
-       "flags": 11803,
-       "fp": 8992,
-       "fn": 1718
+       "precision": 0.239,
+       "recall": 0.623,
+       "flags": 11857,
+       "fp": 9025,
+       "fn": 1712
       },
       {
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.427,
-       "flags": 5214,
-       "fp": 3281,
-       "fn": 2595
+       "recall": 0.432,
+       "flags": 5280,
+       "fp": 3319,
+       "fn": 2583
       },
       {
        "threshold": 0.3,
-       "precision": 0.477,
-       "recall": 0.317,
-       "flags": 3009,
-       "fp": 1573,
-       "fn": 3092
+       "precision": 0.478,
+       "recall": 0.322,
+       "flags": 3061,
+       "fp": 1599,
+       "fn": 3082
       },
       {
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.18,
-       "flags": 1234,
-       "fp": 420,
-       "fn": 3715
+       "precision": 0.661,
+       "recall": 0.184,
+       "flags": 1263,
+       "fp": 429,
+       "fn": 3710
       },
       {
        "threshold": 0.7,
-       "precision": 0.806,
-       "recall": 0.094,
-       "flags": 526,
-       "fp": 102,
-       "fn": 4105
+       "precision": 0.808,
+       "recall": 0.097,
+       "flags": 545,
+       "fp": 104,
+       "fn": 4104
       }
      ]
     },
     "loose": {
-     "calls": 102789,
-     "covered_calls": 101088,
-     "share_covered": 0.983,
+     "calls": 102642,
+     "covered_calls": 101087,
+     "share_covered": 0.985,
      "call_tenders": 157249,
-     "covered_call_tenders": 154309,
-     "share_covered_tenders": 0.981,
-     "candidate_rows": 1160071,
-     "ap": 0.39,
-     "p_at_20": 0.988,
-     "p_at_100": 0.951,
-     "p_at_500": 0.809,
-     "recall_at_2000": 0.222,
-     "ap_all_positives": 0.345,
-     "ceiling": 0.884,
+     "covered_call_tenders": 154524,
+     "share_covered_tenders": 0.983,
+     "candidate_rows": 1149269,
+     "ap": 0.394,
+     "p_at_20": 0.99,
+     "p_at_100": 0.957,
+     "p_at_500": 0.816,
+     "recall_at_2000": 0.224,
+     "ap_all_positives": 0.349,
+     "ceiling": 0.887,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.161,
-       "flags_per_month": 1234
+       "precision": 0.661,
+       "recall": 0.165,
+       "flags_per_month": 1263
       },
       {
        "key": "watch",
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.383,
-       "flags_per_month": 5214
+       "recall": 0.388,
+       "flags_per_month": 5280
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.148,
-       "recall": 0.72,
-       "flags": 24542,
-       "fp": 20900,
-       "fn": 1413
+       "precision": 0.149,
+       "recall": 0.724,
+       "flags": 24485,
+       "fp": 20827,
+       "fn": 1396
       },
       {
        "threshold": 0.1,
-       "precision": 0.238,
-       "recall": 0.556,
-       "flags": 11803,
-       "fp": 8992,
-       "fn": 2243
+       "precision": 0.239,
+       "recall": 0.56,
+       "flags": 11857,
+       "fp": 9025,
+       "fn": 2222
       },
       {
        "threshold": 0.2,
        "precision": 0.371,
-       "recall": 0.383,
-       "flags": 5214,
-       "fp": 3281,
-       "fn": 3120
+       "recall": 0.388,
+       "flags": 5280,
+       "fp": 3319,
+       "fn": 3093
       },
       {
        "threshold": 0.3,
-       "precision": 0.477,
-       "recall": 0.284,
-       "flags": 3009,
-       "fp": 1573,
-       "fn": 3618
+       "precision": 0.478,
+       "recall": 0.289,
+       "flags": 3061,
+       "fp": 1599,
+       "fn": 3592
       },
       {
        "threshold": 0.5,
-       "precision": 0.659,
-       "recall": 0.161,
-       "flags": 1234,
-       "fp": 420,
-       "fn": 4241
+       "precision": 0.661,
+       "recall": 0.165,
+       "flags": 1263,
+       "fp": 429,
+       "fn": 4220
       },
       {
        "threshold": 0.7,
-       "precision": 0.806,
-       "recall": 0.084,
-       "flags": 526,
-       "fp": 102,
-       "fn": 4631
+       "precision": 0.808,
+       "recall": 0.087,
+       "flags": 545,
+       "fp": 104,
+       "fn": 4614
       }
      ]
     }
@@ -290,9 +290,9 @@
    "candidates_not_covered": {
     "strict": 0,
     "loose": 0,
-    "of": 1160071
+    "of": 1149269
    },
-   "covered_outside_candidates": 1255
+   "covered_outside_candidates": 1224
   },
   "ted2026": {
    "cutoffs": [
@@ -306,248 +306,248 @@
    "scored_months": 6,
    "universes": {
     "full": {
-     "calls": 34363,
-     "covered_calls": 34363,
+     "calls": 34321,
+     "covered_calls": 34321,
      "share_covered": 1.0,
      "call_tenders": 51193,
      "covered_call_tenders": 51193,
      "share_covered_tenders": 1.0,
-     "candidate_rows": 401729,
-     "ap": 0.391,
+     "candidate_rows": 396402,
+     "ap": 0.393,
      "p_at_20": 1.0,
-     "p_at_100": 0.983,
-     "p_at_500": 0.818,
-     "recall_at_2000": 0.205,
-     "ap_all_positives": 0.345,
-     "ceiling": 0.882,
+     "p_at_100": 0.978,
+     "p_at_500": 0.821,
+     "recall_at_2000": 0.207,
+     "ap_all_positives": 0.349,
+     "ceiling": 0.886,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.169,
-       "flags_per_month": 1500
+       "precision": 0.648,
+       "recall": 0.172,
+       "flags_per_month": 1518
       },
       {
        "key": "watch",
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.391,
-       "flags_per_month": 6182
+       "precision": 0.361,
+       "recall": 0.395,
+       "flags_per_month": 6255
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.147,
-       "recall": 0.723,
-       "flags": 28190,
-       "fp": 24047,
-       "fn": 1584
+       "precision": 0.148,
+       "recall": 0.727,
+       "flags": 28091,
+       "fp": 23934,
+       "fn": 1563
       },
       {
        "threshold": 0.1,
-       "precision": 0.234,
-       "recall": 0.565,
-       "flags": 13822,
-       "fp": 10584,
-       "fn": 2489
+       "precision": 0.235,
+       "recall": 0.569,
+       "flags": 13835,
+       "fp": 10581,
+       "fn": 2466
       },
       {
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.391,
-       "flags": 6182,
-       "fp": 3944,
-       "fn": 3489
+       "precision": 0.361,
+       "recall": 0.395,
+       "flags": 6255,
+       "fp": 3994,
+       "fn": 3459
       },
       {
        "threshold": 0.3,
-       "precision": 0.467,
-       "recall": 0.291,
-       "flags": 3573,
-       "fp": 1906,
-       "fn": 4060
+       "precision": 0.466,
+       "recall": 0.296,
+       "flags": 3630,
+       "fp": 1937,
+       "fn": 4028
       },
       {
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.169,
-       "flags": 1500,
-       "fp": 530,
-       "fn": 4758
+       "precision": 0.648,
+       "recall": 0.172,
+       "flags": 1518,
+       "fp": 535,
+       "fn": 4736
       },
       {
        "threshold": 0.7,
-       "precision": 0.782,
-       "recall": 0.089,
-       "flags": 655,
-       "fp": 142,
-       "fn": 5215
+       "precision": 0.783,
+       "recall": 0.092,
+       "flags": 672,
+       "fp": 146,
+       "fn": 5195
       }
      ]
     },
     "strict": {
-     "calls": 34363,
-     "covered_calls": 30852,
-     "share_covered": 0.898,
+     "calls": 34321,
+     "covered_calls": 30942,
+     "share_covered": 0.902,
      "call_tenders": 51193,
-     "covered_call_tenders": 47431,
-     "share_covered_tenders": 0.927,
-     "candidate_rows": 401729,
-     "ap": 0.391,
+     "covered_call_tenders": 47572,
+     "share_covered_tenders": 0.929,
+     "candidate_rows": 396402,
+     "ap": 0.393,
      "p_at_20": 1.0,
-     "p_at_100": 0.983,
-     "p_at_500": 0.818,
+     "p_at_100": 0.978,
+     "p_at_500": 0.821,
      "recall_at_2000": 0.229,
-     "ap_all_positives": 0.384,
+     "ap_all_positives": 0.387,
      "ceiling": 0.983,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.188,
-       "flags_per_month": 1500
+       "precision": 0.648,
+       "recall": 0.191,
+       "flags_per_month": 1518
       },
       {
        "key": "watch",
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.435,
-       "flags_per_month": 6182
+       "precision": 0.361,
+       "recall": 0.438,
+       "flags_per_month": 6255
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.147,
+       "precision": 0.148,
        "recall": 0.806,
-       "flags": 28190,
-       "fp": 24047,
-       "fn": 999
+       "flags": 28091,
+       "fp": 23934,
+       "fn": 1000
       },
       {
        "threshold": 0.1,
-       "precision": 0.234,
-       "recall": 0.63,
-       "flags": 13822,
-       "fp": 10584,
-       "fn": 1904
+       "precision": 0.235,
+       "recall": 0.631,
+       "flags": 13835,
+       "fp": 10581,
+       "fn": 1903
       },
       {
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.435,
-       "flags": 6182,
-       "fp": 3944,
-       "fn": 2904
+       "precision": 0.361,
+       "recall": 0.438,
+       "flags": 6255,
+       "fp": 3994,
+       "fn": 2896
       },
       {
        "threshold": 0.3,
-       "precision": 0.467,
-       "recall": 0.324,
-       "flags": 3573,
-       "fp": 1906,
-       "fn": 3475
+       "precision": 0.466,
+       "recall": 0.328,
+       "flags": 3630,
+       "fp": 1937,
+       "fn": 3465
       },
       {
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.188,
-       "flags": 1500,
-       "fp": 530,
+       "precision": 0.648,
+       "recall": 0.191,
+       "flags": 1518,
+       "fp": 535,
        "fn": 4173
       },
       {
        "threshold": 0.7,
-       "precision": 0.782,
-       "recall": 0.1,
-       "flags": 655,
-       "fp": 142,
-       "fn": 4630
+       "precision": 0.783,
+       "recall": 0.102,
+       "flags": 672,
+       "fp": 146,
+       "fn": 4632
       }
      ]
     },
     "loose": {
-     "calls": 34363,
-     "covered_calls": 34017,
+     "calls": 34321,
+     "covered_calls": 33989,
      "share_covered": 0.99,
      "call_tenders": 51193,
-     "covered_call_tenders": 50772,
+     "covered_call_tenders": 50787,
      "share_covered_tenders": 0.992,
-     "candidate_rows": 401729,
-     "ap": 0.391,
+     "candidate_rows": 396402,
+     "ap": 0.393,
      "p_at_20": 1.0,
-     "p_at_100": 0.983,
-     "p_at_500": 0.818,
-     "recall_at_2000": 0.207,
-     "ap_all_positives": 0.348,
-     "ceiling": 0.891,
+     "p_at_100": 0.978,
+     "p_at_500": 0.821,
+     "recall_at_2000": 0.209,
+     "ap_all_positives": 0.352,
+     "ceiling": 0.895,
      "tiers": [
       {
        "key": "likely",
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.171,
-       "flags_per_month": 1500
+       "precision": 0.648,
+       "recall": 0.174,
+       "flags_per_month": 1518
       },
       {
        "key": "watch",
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.395,
-       "flags_per_month": 6182
+       "precision": 0.361,
+       "recall": 0.399,
+       "flags_per_month": 6255
       }
      ],
      "pr_curve": [
       {
        "threshold": 0.05,
-       "precision": 0.147,
-       "recall": 0.731,
-       "flags": 28190,
-       "fp": 24047,
-       "fn": 1527
+       "precision": 0.148,
+       "recall": 0.734,
+       "flags": 28091,
+       "fp": 23934,
+       "fn": 1508
       },
       {
        "threshold": 0.1,
-       "precision": 0.234,
-       "recall": 0.571,
-       "flags": 13822,
-       "fp": 10584,
-       "fn": 2431
+       "precision": 0.235,
+       "recall": 0.574,
+       "flags": 13835,
+       "fp": 10581,
+       "fn": 2411
       },
       {
        "threshold": 0.2,
-       "precision": 0.362,
-       "recall": 0.395,
-       "flags": 6182,
-       "fp": 3944,
-       "fn": 3431
+       "precision": 0.361,
+       "recall": 0.399,
+       "flags": 6255,
+       "fp": 3994,
+       "fn": 3404
       },
       {
        "threshold": 0.3,
-       "precision": 0.467,
-       "recall": 0.294,
-       "flags": 3573,
-       "fp": 1906,
-       "fn": 4002
+       "precision": 0.466,
+       "recall": 0.299,
+       "flags": 3630,
+       "fp": 1937,
+       "fn": 3973
       },
       {
        "threshold": 0.5,
-       "precision": 0.646,
-       "recall": 0.171,
-       "flags": 1500,
-       "fp": 530,
-       "fn": 4700
+       "precision": 0.648,
+       "recall": 0.174,
+       "flags": 1518,
+       "fp": 535,
+       "fn": 4681
       },
       {
        "threshold": 0.7,
-       "precision": 0.782,
-       "recall": 0.09,
-       "flags": 655,
-       "fp": 142,
-       "fn": 5157
+       "precision": 0.783,
+       "recall": 0.093,
+       "flags": 672,
+       "fp": 146,
+       "fn": 5139
       }
      ]
     }
@@ -555,9 +555,9 @@
    "candidates_not_covered": {
     "strict": 0,
     "loose": 0,
-    "of": 401729
+    "of": 396402
    },
-   "covered_outside_candidates": 533
+   "covered_outside_candidates": 525
   }
  }
 }
