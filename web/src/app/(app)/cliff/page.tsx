@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { CliffView } from "@/components/cliff/Cliff";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "The cliff — Drawdown" };
-
+/** The old /cliff page now lives at /grants (the EU money cliff was removed); keep old links working. */
 export default function Page() {
-  return <CliffView />;
+  redirect("/grants");
 }

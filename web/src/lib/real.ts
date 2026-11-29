@@ -177,7 +177,7 @@ export function inN(v: number) {
 
 /* ---------------- the 3-month backtest by how far ahead (horizon.json) ---------------- */
 type TopK = Record<string, { right: number; caught: number }>;
-type HRow = { p100: number; false_alarms_top100: number; ap: number; topk?: TopK };
+type HRow = { p100: number; false_alarms_top100: number; ap: number; topk?: TopK; topk_exact_month?: TopK };
 export type HorizonFile = { window_months: number; lookback_months: number; n_test_months: number; tests: string[]; leads: Record<string, { model: HRow; calls_12m: HRow }> };
 export const HORIZON = horizonJson as unknown as HorizonFile;
 /** Leads in months, ascending ("3", "6", "12", "18"). */

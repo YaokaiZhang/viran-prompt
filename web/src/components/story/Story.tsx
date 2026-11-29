@@ -4,11 +4,11 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
 import { Opening } from "./visuals";
-import { Timed, GrantVs, BlindTest, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
+import { Timed, GrantVs, BlindTest, HonestChances, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
-import { MODEL, isFound, rulesRow } from "@/data/model";
+import { MODEL, isFound } from "@/data/model";
 import { SCORED, STOPS, MARGIN, BID_COST, TUNE, TUNE_LEAD, HORIZON, LEADS, fmtMonth } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
@@ -42,19 +42,11 @@ const RECORD_YEARS = `${MODEL.protocol.archive.note.match(/TED archive \w+ (\d{4
 const H18 = HORIZON.leads[TUNE_LEAD];
 const FAR = TUNE_LEAD; // the furthest lead with the full table
 const TOP100 = Math.round((H18?.model.p100 ?? 0) * 100);
-const rA = rulesRow(MODEL.methods.archive);
-const TOP_BARS = [
-  H18 && { label: "Our picks", v: H18.model.p100, ours: true },
-  H18 && { label: "Simple guess: buyers active last year", v: H18.calls_12m.p100 },
-  rA && { label: "Usual rules · exact month, all buyers", v: rA.p_at_100 ?? 0 },
-].filter((b): b is { label: string; v: number; ours?: boolean } => !!b);
 const AHEAD = LEADS.map((l) => ({ months: Number(l), of100: Math.round(HORIZON.leads[l].model.p100 * 100) }));
 const SCOPE_INFO = [
   `Right = the buyer published a tender in that category within the ${HORIZON.window_months} months we pointed at.`,
   `Tested on ${HORIZON.n_test_months} months (${fmtMonth(HORIZON.tests[0].slice(0, 7))} – ${fmtMonth(HORIZON.tests[1].slice(0, 7))}) the model never saw: each was predicted using only earlier months.`,
   `Scored: every buyer + category with a tender in the ${HORIZON.lookback_months} months before the prediction date.`,
-  H18 ? `Across the whole list, not only the top 100, ours puts real tenders higher than the simple guess (ranking score ${H18.model.ap.toFixed(2)} vs ${H18.calls_12m.ap.toFixed(2)}, where 1 is perfect).` : "",
-  "The usual-rules bar comes from an older, stricter test: the exact month, all buyers.",
   "This is an MVP and the data does not cover everything yet: the point is to show the data can work.",
 ].filter(Boolean).join("\n");
 /** One hit whose signal and call titles plainly match (shared word stems after the category), one false alarm, one miss. */
@@ -67,7 +59,6 @@ const CASE_COUNTS = `1 of ${BY("hit").length} hits · 1 of ${BY("false_alarm").l
 
 /* ---- Ch 4: grant -> tender (grants.json; real windows only) */
 
-/* ---- Ch 5: the money cycle (eu_cycle.json) */
 
 /* ---- Ch 6: every source takes the same test (model.json tested_sources + the two found ones) */
 const TS = MODEL.tested_sources;
@@ -84,13 +75,19 @@ const VERDICTS: Verdict[] = [
 ].filter((v): v is Verdict => !!v);
 
 /* ---- Ch 7: one real alert, its 3 reasons and the notices behind them (alerts.json) */
-const WHY_ALERT = SCORED.find((a) => (a.reasons?.length ?? 0) >= 3 && a.reasons!.some((r) => /^Planned-purchase notice/.test(r.text)) && a.evidence.filter((e) => e.url).length >= 2)
-  ?? SCORED.find((a) => (a.reasons?.length ?? 0) >= 3) ?? SCORED[0];
+/** The showcase alert: its top reason is a real signal (a planned purchase, a contract running out or a cancelled tender), with 2 notice links. */
+const SIGNAL_REASON = /^(Planned-purchase notice|A contract ends|Cancelled a procedure)/;
+const WHY_ALERT = SCORED.find((a) => (a.reasons?.length ?? 0) >= 3 && SIGNAL_REASON.test(a.reasons![0].text) && a.evidence.filter((e) => e.url && !/^Last award/.test(e.what)).length >= 2)
+  ?? SCORED.find((a) => (a.reasons?.length ?? 0) >= 3 && a.reasons!.some((r) => SIGNAL_REASON.test(r.text)) && a.evidence.filter((e) => e.url).length >= 2)
+  ?? SCORED[0];
+/** Calibration (model.json): predicted chance vs share that happened, per group. */
+const CAL = MODEL.calibration.filter((b) => b.predicted != null && b.observed != null).map((b) => ({ predicted: b.predicted!, observed: b.observed! }));
 const WHY_EVIDENCE = (() => {
   const ev = WHY_ALERT.evidence.filter((e) => e.url && !/^Last award/.test(e.what));
   const pin = ev.filter((e) => /^Prior information/.test(e.what)).at(-1);
+  const canc = ev.filter((e) => /^Cancel/i.test(e.what)).at(-1);
   const call = ev.filter((e) => /^Call for tenders/.test(e.what)).at(-1);
-  return [pin, call, ...ev].filter((e, i, a): e is NonNullable<typeof e> => !!e && a.indexOf(e) === i).slice(0, 2);
+  return [pin, canc, call, ...ev].filter((e, i, a): e is NonNullable<typeof e> => !!e && a.indexOf(e) === i).slice(0, 2);
 })();
 /* ---- Ch 8: the real bid book (lib/real.ts expected €) */
 /** Showcase rows under the value cap, so the amounts are the buyers' own values. */
@@ -98,12 +95,12 @@ const BOOK = [...SCORED].filter((a) => a.ev !== null && a.ev > 0 && !a.capped).s
 
 const LINKS = [
   { href: `/ledger/${FEATURED_BUYER}`, title: "A buyer", meta: "Real notices, a live alert and a past check" },
-  { href: "/cliff", title: "Watch the money", meta: "EU money cycle by country, and grant → tender" },
+  { href: "/grants", title: "Grant → tender", meta: "Polish grants and the tenders that follow them" },
   { href: "/proof", title: "Proof", meta: "How well it predicts, and the ideas that failed" },
 ];
-const CHAPTERS = ["The problem", "The test", "Grant → tender", "Add a source", "Every alert shows why", "The bid book"];
+const CHAPTERS = ["The problem", "The test", "Honest chances", "Grant → tender", "Add a source", "Every alert shows why", "The bid book"];
 
-/** The story: 6 full-screen chapters whose visuals autoplay on entry, then the way in. */
+/** The story: 7 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story() {
   const gl = useWebGL();
   const reduced = useReducedMotion();
@@ -155,26 +152,31 @@ export function Story() {
         sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
-        visual={(c) => <BlindTest clock={c} scale={{ dataset: DATASET, test: TED }} top={TOP_BARS} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
-      <Chapter id="ch-3" index={3} kicker="Creativity · a new signal" title={"The grant names\nthe project."}
+        visual={(c) => <BlindTest clock={c} scale={{ dataset: DATASET, test: TED }} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
+      <Chapter id="ch-3" index={3} kicker="Proof · honest chances" title={"When we say\n30%, about\n30% happen."}
+        sentence="We grouped every prediction by the chance we gave it, then counted how many really happened."
+        link={{ href: "/proof", label: "The full test ↗" }}
+        note="Real results · TED"
+        visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
+      <Chapter id="ch-4" index={4} kicker="Creativity · a new signal" title={"The grant names\nthe project."}
         sentence={`When Poland awards a local grant, the tender follows. We matched ${n0(GRANTS)} grants to Poland's tender portal.`}
-        link={{ href: "/cliff#grant-tender", label: "Grant → tender, in detail ↗" }}
+        link={{ href: "/grants", label: "Grant → tender, in detail ↗" }}
         note="Real data · Poland's tender portal"
         visual={(c) => (
           <GrantVs clock={c} after={GH.within_18m} afterLabel="got a tender within 18 months" before={GH.before_12m} beforeLabel="in the year before the grant"
             lag={`Typically ${GH.median_lag_months} months after the grant`} foot={`${n0(GRANTS)} Polish government grants · ${REAL_GRANTS.period.grants.replace(/(\d{4})-\d\d/g, "$1").replace(" to ", "–")} · matched on ${Math.round(BZP / 1e3)}k notices from Poland's tender portal`} />
         )} />
-      <Chapter id="ch-4" index={4} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
+      <Chapter id="ch-5" index={5} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
         sentence="Plug in any new data and it runs through the same test on past months."
         link={{ href: "/proof", label: "Every test ↗" }}
         note="Real results"
         visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
-      <Chapter id="ch-5" index={5} kicker="Clear reasons" title={"Every alert\nshows why."}
+      <Chapter id="ch-6" index={6} kicker="Clear reasons" title={"Every alert\nshows why."}
         sentence="Every alert lists its 3 reasons and the notices behind them."
         link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
         note="Real alert"
-        visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} evidence={WHY_EVIDENCE} tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
-      <Chapter id="ch-6" index={6} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
+        visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} evidence={WHY_EVIDENCE} />} />
+      <Chapter id="ch-7" index={7} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
         sentence={`${REAL_ALERTS.alerts.length} tenders coming and ${REAL_ALERTS.stops.length} to skip, on real buyers, ranked by the € you could earn.`}
         link={{ href: "/app", label: "Open the bid book ↗" }}
         note="Real alerts"
@@ -203,7 +205,7 @@ export function Story() {
           ))}
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
-          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–6: real measurements · Chapter 1: illustration</p>
+          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–7: real measurements · Chapter 1: illustration</p>
           <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED {RECORD_YEARS} · Polish grants (Polski Ład) and the BZP portal · tested and left out: Polish procurement plans, EIB loans, Kohesio, RRF payments</p>
         </footer>
       </section>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { REAL_GRANTS, bzpNoticeUrl, type GrantExample } from "@/data/real/grants";
 import { fmtDate } from "@/lib/real";
 import { useWidth } from "@/lib/hooks";
+import { PageHeader } from "@/components/app/AppShell";
 
 const G = REAL_GRANTS;
 const H = G.headline;
@@ -88,13 +89,12 @@ export function GrantTender() {
   return (
     <section aria-labelledby="grant-tender-title" id="grant-tender" className="scroll-mt-24 border-t border-ink">
       <div className="page py-6 md:pt-7 md:pb-10">
-        <p className="t-label text-ink">Grant → tender · Poland · {H.projects_scored.toLocaleString("en-GB")} projects, {G.period.grants.slice(0, 4)}–{G.period.grants.slice(-5, -3)}</p>
-
-        <h2 id="grant-tender-title" className="t-display-sm mt-4">The grant today.<br />The tender, typically {H.median_lag_months} months later.</h2>
+        <h2 id="grant-tender-title" className="t-display-sm">The grant today.<br />The tender, typically {H.median_lag_months} months later.</h2>
 
         <div className="mt-8 grid gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
           <div className="flex flex-col gap-6">
-            <Fig fig={pct(H.within_12m)} label="Tendered within 12 months" />
+            <Fig fig={pct(H.within_18m)} label="Got a tender within 18 months" />
+            <Fig fig={`vs ${pct(H.before_12m)}`} label="In the year before the grant" tone="mute" />
             <Fig fig={`${H.median_lag_months} mo`} label="Typical wait" tone="ink" />
           </div>
           <div className="min-w-0 overflow-hidden">
@@ -134,5 +134,15 @@ export function GrantTender() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** /grants: the grant → tender page. */
+export function GrantsView() {
+  return (
+    <>
+      <PageHeader kicker={`Poland · ${H.projects_scored.toLocaleString("en-GB")} government grants matched to ${Math.round(H.bzp_notices / 1e3)}k tender notices`} title="Grant → tender" />
+      <GrantTender />
+    </>
   );
 }

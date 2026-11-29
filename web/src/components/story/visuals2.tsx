@@ -300,8 +300,8 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const ymLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const addMonths = (ym: string, k: number) => { const i = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + k; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`; };
 const said = (p: number | null) => (p == null ? "—" : p >= 0.5 ? "likely" : p >= 0.2 ? "possible" : "unlikely");
-export function BlindTest({ clock, scale, top, ahead, cases, counts, info }: {
-  clock: Clock; scale: { dataset: number; test: number }; top: MethodBar[]; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string;
+export function BlindTest({ clock, scale, ahead, cases, counts, info }: {
+  clock: Clock; scale: { dataset: number; test: number }; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string;
 }) {
   const t = useT(clock, 12, 10);
   const fade = 1 - seg(t, 11.3, 11.9);
@@ -311,7 +311,7 @@ export function BlindTest({ clock, scale, top, ahead, cases, counts, info }: {
     missed: { tag: "Miss", cls: "border-ink text-ink" },
   };
   return (
-    <div className="absolute inset-0 flex flex-col justify-center gap-7" style={{ opacity: fade }}>
+    <div className="absolute inset-0 flex flex-col justify-center gap-10" style={{ opacity: fade }}>
       <div role="group" aria-label={`Organisers' dataset ${M2(scale.dataset)} notices; our test ${M2(scale.test)} notices.`}>
         <ul>
           {[{ label: "Organisers' dataset", v: scale.dataset, ours: false }, { label: "Our test", v: scale.test, ours: true }].map((b, i) => {
@@ -326,23 +326,8 @@ export function BlindTest({ clock, scale, top, ahead, cases, counts, info }: {
           })}
         </ul>
       </div>
-      <div role="group" aria-label={`Top 100 picks that came true: ${top.map((b) => `${b.label} ${pc0(b.v)}`).join(", ")}.`}>
-        <p className="flex items-center gap-2 border-b border-ink pb-2 text-[15px] text-ink-2">Top 100 picks each month · how many came true <Info text={info} label="How we tested" align="left" /></p>
-        <ul className="mt-2">
-          {top.map((b, i) => {
-            const k = easeInOut(seg(t, 0.3 + i * 0.3, 1.5 + i * 0.3));
-            return (
-              <li key={b.label} className="grid h-10 grid-cols-[320px_minmax(0,1fr)_64px] items-center gap-4">
-                <span className={`truncate text-[16px] ${b.ours ? "font-medium text-ink" : "text-ink-2"}`}>{b.label}</span>
-                <span className="relative h-4"><span className="absolute inset-y-0 left-0 block" style={{ width: `${b.v * 100 * k}%`, background: b.ours ? C.flowB : C.ghost }} /></span>
-                <span className={`text-right font-[family-name:var(--font-mono)] text-[17px] font-medium ${b.ours ? "text-flow" : "text-ink-2"}`} style={{ opacity: k }}>{Math.round(b.v * 100)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <div style={{ opacity: ease(t, 2, 2.6) }} role="group" aria-label={`How far ahead: ${ahead.map((a) => `${a.months} months, ${a.of100} of 100`).join("; ")}.`}>
-        <p className="border-b border-ink pb-2 text-[15px] text-ink-2">How far ahead · of our top 100, came true</p>
+      <div style={{ opacity: ease(t, 1.2, 1.8) }} role="group" aria-label={`How far ahead: ${ahead.map((a) => `${a.months} months, ${a.of100} of 100`).join("; ")}.`}>
+        <p className="flex items-center gap-2 border-b border-ink pb-2 text-[15px] text-ink-2">How far ahead · of our top 100 picks each month, came true <Info text={info} label="How we tested" align="left" /></p>
         <div className="mt-3 grid" style={{ gridTemplateColumns: `repeat(${ahead.length}, minmax(0, 1fr))` }}>
           {ahead.map((a) => (
             <div key={a.months}>
@@ -437,7 +422,7 @@ export function TuneLine({ tune, lead, className = "" }: { tune: Tune[]; lead: n
     </div>
   );
 }
-export function AlertWhy({ clock, a, evidence, tune, tuneLead }: { clock: Clock; a: Scored; evidence: Evidence[]; tune: Tune[]; tuneLead: number }) {
+export function AlertWhy({ clock, a, evidence }: { clock: Clock; a: Scored; evidence: Evidence[] }) {
   const t = useT(clock, 10, 8);
   const fade = 1 - seg(t, 9.3, 9.9);
   const rs = a.reasons ?? [];
@@ -483,7 +468,6 @@ export function AlertWhy({ clock, a, evidence, tune, tuneLead }: { clock: Clock;
           </ul>
         </footer>
       </article>
-      <div style={{ opacity: ease(t, 4.2, 4.8) }}><TuneLine tune={tune} lead={tuneLead} /></div>
     </div>
   );
 }
@@ -581,6 +565,44 @@ export function GrantVs({ clock, after, afterLabel, before, beforeLabel, lag, fo
         <p className="text-[22px] font-medium text-flow">{lag}</p>
         <p className="mt-1 text-[14px] text-ink-2">{foot}</p>
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ 03 · honest chances: calibration (model.json) + what to tune */
+export function HonestChances({ clock, bins, note, tune, tuneLead }: { clock: Clock; bins: { predicted: number; observed: number }[]; note: string; tune: Tune[]; tuneLead: number }) {
+  const t = useT(clock, 10, 8);
+  const fade = 1 - seg(t, 9.3, 9.9);
+  const S = 400, P = 56, top = 12;
+  const sx = (v: number) => P + v * (S - P - top);
+  const sy = (v: number) => S - P - v * (S - P - top);
+  const k = easeInOut(seg(t, 0.8, 3));
+  const shown = bins.filter((_, i) => i / bins.length <= k);
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center gap-5" style={{ opacity: fade }}>
+      <div className="flex items-end gap-8">
+        <svg viewBox={`0 0 ${S} ${S}`} className="h-[400px] w-[400px] shrink-0" role="img"
+          aria-label={`Chance we gave vs share that happened: ${bins.map((b) => `${pc0(b.predicted)} said, ${pc0(b.observed)} happened`).join("; ")}.`}>
+          {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+            <g key={v}>
+              <line x1={sx(0)} x2={sx(1)} y1={sy(v)} y2={sy(v)} stroke={v === 0 ? C.ink : C.line} />
+              <line x1={sx(v)} x2={sx(v)} y1={sy(0)} y2={sy(1)} stroke={v === 0 ? C.ink : C.line} />
+              {v % 0.5 === 0 && <>
+                <text x={sx(0) - 8} y={sy(v) + 5} textAnchor="end" fontFamily="var(--font-body)" fontSize={14} fill={C.ink2}>{v * 100}%</text>
+                <text x={sx(v)} y={sy(0) + 22} textAnchor={v === 1 ? "end" : v === 0 ? "start" : "middle"} fontFamily="var(--font-body)" fontSize={14} fill={C.ink2}>{v * 100}%</text>
+              </>}
+            </g>
+          ))}
+          <line x1={sx(0)} y1={sy(0)} x2={sx(1)} y2={sy(1)} stroke={C.mute} strokeDasharray="5 4" strokeWidth={1.5} />
+          <text x={sx(0.62)} y={sy(0.62) - 12} fontFamily="var(--font-body)" fontSize={14} fill={C.mute} transform={`rotate(-45 ${sx(0.62)} ${sy(0.62) - 12})`}>perfect</text>
+          {shown.length > 1 && <polyline points={shown.map((b) => `${r2(sx(b.predicted))},${r2(sy(b.observed))}`).join(" ")} fill="none" stroke={C.flow} strokeWidth={2.5} />}
+          {shown.map((b, i) => <circle key={i} cx={r2(sx(b.predicted))} cy={r2(sy(b.observed))} r={7} fill={C.flowB} stroke="#fff" strokeWidth={2} />)}
+          <text x={sx(0.5)} y={S - 6} textAnchor="middle" fontFamily="var(--font-body)" fontSize={15} fill={C.ink}>Chance we gave</text>
+          <text x={14} y={sy(0.5)} textAnchor="middle" fontFamily="var(--font-body)" fontSize={15} fill={C.ink} transform={`rotate(-90 14 ${sy(0.5)})`}>Share that happened</text>
+        </svg>
+        <p className="mb-14 max-w-[30ch] text-[15px] leading-snug text-ink-2" style={{ opacity: ease(t, 2.6, 3.2) }}>{note}</p>
+      </div>
+      <div style={{ opacity: ease(t, 3.4, 4) }}><TuneLine tune={tune} lead={tuneLead} /></div>
     </div>
   );
 }
