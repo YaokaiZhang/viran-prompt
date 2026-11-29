@@ -171,7 +171,7 @@ export function Story() {
         sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
-        visual={(c) => <BlindTest clock={c} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
+        visual={(c) => <BlindTest clock={c} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
       <Chapter id="ch-4" index={4} kicker="Proof · real data, at scale" title={`Built on\n${((TED + BZP) / 1e6).toFixed(1)}M real\nnotices.`}
         sentence={`Every EU notice from ${RECORD_YEARS.replace("–", " to ")} for the same buyers, plus Poland's national tender portal: ${RATIO_ALL}× the organisers' dataset.`}
         note="Real data"
@@ -185,7 +185,7 @@ export function Story() {
         sentence="We grouped every prediction by the chance we gave it, then counted how many really happened."
         link={{ href: "/proof", label: "The full test ↗" }}
         note="Real results · TED"
-        visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
+        visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." />} />
       <Chapter id="ch-6" index={6} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
         sentence={`A logistic regression over ${MODEL.features.length} plain inputs, trained on what really happened in earlier months, so its chances match reality.`}
         link={{ href: "/proof", label: "How the model works ↗" }}

@@ -310,8 +310,8 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const ymLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const addMonths = (ym: string, k: number) => { const i = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + k; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`; };
 const said = (p: number | null) => (p == null ? "—" : p >= 0.5 ? "likely" : p >= 0.2 ? "possible" : "unlikely");
-export function BlindTest({ clock, ahead, cases, counts, info }: {
-  clock: Clock; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string;
+export function BlindTest({ clock, ahead, cases, counts, info, tune, tuneLead }: {
+  clock: Clock; ahead: { months: number; of100: number }[]; cases: Case[]; counts: string; info: string; tune: Tune[]; tuneLead: number;
 }) {
   const t = useT(clock, 12, 10);
   const fade = 1 - seg(t, 11.3, 11.9);
@@ -321,7 +321,7 @@ export function BlindTest({ clock, ahead, cases, counts, info }: {
     missed: { tag: "Miss", cls: "border-ink text-ink" },
   };
   return (
-    <div className="absolute inset-0 flex flex-col justify-center gap-10" style={{ opacity: fade }}>
+    <div className="absolute inset-0 flex flex-col justify-center gap-7" style={{ opacity: fade }}>
       <div style={{ opacity: ease(t, 1.2, 1.8) }} role="group" aria-label={`How far ahead: ${ahead.map((a) => `${a.months} months, ${a.of100} of 100`).join("; ")}.`}>
         <p className="flex items-center gap-2 border-b border-ink pb-2 text-[15px] text-ink-2">How far ahead · of our top 100 picks each month, came true <Info text={info} label="How we tested" align="left" /></p>
         <div className="mt-3 grid" style={{ gridTemplateColumns: `repeat(${ahead.length}, minmax(0, 1fr))` }}>
@@ -362,6 +362,7 @@ export function BlindTest({ clock, ahead, cases, counts, info }: {
           })}
         </ol>
       </div>
+      <div style={{ opacity: ease(t, 5.4, 6) }}><TuneLine tune={tune} lead={tuneLead} /></div>
     </div>
   );
 }
@@ -565,8 +566,8 @@ export function GrantVs({ clock, after, afterLabel, before, beforeLabel, lag, fo
   );
 }
 
-/* ------------------------------------------------------------------ 03 · honest chances: calibration (model.json) + what to tune */
-export function HonestChances({ clock, bins, note, tune, tuneLead }: { clock: Clock; bins: { predicted: number; observed: number }[]; note: string; tune: Tune[]; tuneLead: number }) {
+/* ------------------------------------------------------------------ 03 · honest chances: calibration (model.json) */
+export function HonestChances({ clock, bins, note }: { clock: Clock; bins: { predicted: number; observed: number }[]; note: string }) {
   const t = useT(clock, 10, 8);
   const fade = 1 - seg(t, 9.3, 9.9);
   const S = 400, P = 56, top = 12;
@@ -598,7 +599,6 @@ export function HonestChances({ clock, bins, note, tune, tuneLead }: { clock: Cl
         </svg>
         <p className="mb-14 max-w-[30ch] text-[15px] leading-snug text-ink-2" style={{ opacity: ease(t, 2.6, 3.2) }}>{note}</p>
       </div>
-      <div style={{ opacity: ease(t, 3.4, 4) }}><TuneLine tune={tune} lead={tuneLead} /></div>
     </div>
   );
 }
