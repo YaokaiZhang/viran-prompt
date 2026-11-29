@@ -177,7 +177,6 @@ export function ProofView() {
               <th className="py-3 font-normal">Picks a month</th>
               <th className="py-3 text-right font-normal">Came true · within {HORIZON.window_months} months</th>
               <th className="py-3 text-right font-normal">Came true · exact month</th>
-              <th className="py-3 text-right font-normal">Share of all tenders caught</th>
             </tr>
           </thead>
           <tbody>
@@ -186,39 +185,8 @@ export function ProofView() {
                 <td className="py-4 text-[28px] font-medium tabular-nums">{n0(k)}</td>
                 <td className="py-4 text-right text-[28px] font-medium text-flow tabular-nums">{pct(TOPK[k]?.right)}</td>
                 <td className="py-4 text-right text-[28px] tabular-nums">{pct(TOPK_EXACT[k]?.right)}</td>
-                <td className="py-4 text-right text-[28px] text-ink-2 tabular-nums">{pct(TOPK[k]?.caught)}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </Section>
-
-      {/* 3 · vs a simple guess */}
-      <Section id="guess-title" title="Compared with a simple guess."
-        lead="The simple guess: buyers that were active last year. On the top 100 we are about level with it. Over the whole list, ours puts real tenders higher at every lead.">
-        <table className="w-full max-w-[960px]">
-          <thead>
-            <tr className="border-b border-ink text-left text-[16px] text-ink-2">
-              <th className="py-3 font-normal">How far ahead</th>
-              <th className="py-3 text-right font-normal">Top 100 came true · ours</th>
-              <th className="py-3 text-right font-normal">· simple guess</th>
-              <th className="py-3 text-right font-normal">Whole list (1 = perfect) · ours</th>
-              <th className="py-3 text-right font-normal">· simple guess</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LEADS.map((l) => {
-              const h = HORIZON.leads[l];
-              return (
-                <tr key={l} className="border-b border-line text-[20px] tabular-nums">
-                  <td className="py-3">{l} months</td>
-                  <td className="py-3 text-right font-medium text-flow">{pct(h.model.p100)}</td>
-                  <td className="py-3 text-right text-ink-2">{pct(h.calls_12m.p100)}</td>
-                  <td className="py-3 text-right font-medium text-flow">{dec2(h.model.ap)}</td>
-                  <td className="py-3 text-right text-ink-2">{dec2(h.calls_12m.ap)}</td>
-                </tr>
-              );
-            })}
           </tbody>
         </table>
       </Section>
