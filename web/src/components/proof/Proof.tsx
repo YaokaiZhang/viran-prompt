@@ -5,7 +5,7 @@ import { REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
 import { COVERAGE } from "@/data/coverage";
 import { isFound, MODEL, modelRow, type MethodScore, type Num } from "@/data/model";
-import { HORIZON, LEADS, TUNE_LEAD, fmtMonth } from "@/lib/real";
+import { FEATURE_PLAIN as PLAIN, HORIZON, LEADS, TUNE_LEAD, fmtMonth } from "@/lib/real";
 
 const M = MODEL;
 const DASH = "—";
@@ -25,35 +25,16 @@ const PICKS = Object.keys(TOPK).map(Number).sort((a, b) => a - b).filter((k) => 
 const ROWS_PICKS = PICKS.length ? PICKS : Object.keys(TOPK).map(Number).sort((a, b) => a - b);
 const CEILING = COVERAGE.protocols.ted2026?.universes.full.ceiling ?? COVERAGE.protocols.archive.universes.full.ceiling ?? null;
 
-/** Model inputs in plain words (keys from model.json features). */
-const PLAIN: Record<string, string> = {
-  k_all: "How often the buyer bought this before",
-  k12: "Tenders in this category in the last year",
-  k24: "Tenders in this category in the last 2 years",
-  b_k12: "How busy the buyer was in the last year",
-  b_kall: "How big the buyer is overall",
-  cd_k12: "How busy this market is in the country",
-  recent: "How recently it last bought this",
-  b_share: "How much of its buying is this category",
-  pin_open: "A planned-purchase notice not yet followed by a tender",
-  canc_open: "A cancelled tender not yet relaunched",
-  pin_n12: "Planned-purchase notices in the last year",
-  end_inwin: "A contract running out",
-  cad_near: "Its usual buying rhythm points to now",
-  lag12: "It bought in the same month last year",
-  lag24: "It bought in the same month 2 years ago",
-  lag36: "It bought in the same month 3 years ago",
-  same_moy_rate: "It usually buys in this month",
-};
-const DRIVERS = [...M.features].filter((f) => f.coef > 0).sort((a, b) => b.coef - a.coef).slice(0, 5);
+const INPUTS = [...M.features].sort((a, b) => Math.abs(b.coef) - Math.abs(a.coef));
+const INPUT_MAX = Math.max(0.01, ...INPUTS.map((f) => Math.abs(f.coef)));
 
 /** Plain names for the tested ideas (model.json tested_sources keys), plus the grant test (grants.json). */
 const IDEA_NAME: Record<string, string> = {
   pl_plans: "Polish procurement plans", eib: "EIB loans", cohesion: "EU cohesion projects", rrf: "Recovery-fund payments",
   seasonality: "Calendar seasons", year_end: "Year-end spending rush", first_works: "First-ever works tender after EU funding",
 };
-/** EU-money-cycle tests (removed from the site by decision): not listed. */
-const EU_MONEY = ["money_cycle", "eu_profile", "value"];
+/** Hidden from the list: the EU-money-cycle tests (removed from the site) and first_works (its lift was not specific to works or funding). */
+const EU_MONEY = ["money_cycle", "eu_profile", "value", "first_works"];
 const IDEAS = [
   { name: "Polish government grants", found: true },
   ...M.tested_sources.filter((t) => !EU_MONEY.includes(t.key)).map((t) => ({ name: IDEA_NAME[t.key] ?? t.label.replace(/\s*\(.*\)/, ""), found: isFound(t.verdict) })),
@@ -223,12 +204,13 @@ export function ProofView() {
               <p className="text-[17px] leading-snug text-ink-2">Each dot groups predictions by the chance we gave. On the dashed line, the chance is honest. Measured on the exact month.</p>
             </div>
           </Detail>
-          <Detail title="What drives a prediction">
-            <ul className="flex flex-col gap-3">
-              {DRIVERS.map((f) => (
+          <Detail title="How the model works">
+            <p className="mb-5 text-[17px] leading-snug text-ink-2">One logistic regression over {M.features.length} plain inputs: each input gets a weight, the weighted sum becomes a chance. Trained only on months before each test month. Green raises the chance, grey lowers it.</p>
+            <ul className="flex flex-col gap-2.5">
+              {INPUTS.map((f) => (
                 <li key={f.key} className="grid grid-cols-[minmax(0,1fr)_240px] items-center gap-6">
-                  <span className="text-[17px]">{PLAIN[f.key] ?? f.label}</span>
-                  <span className="relative block h-3 bg-wash"><span className="absolute inset-y-0 left-0 bg-flow" style={{ width: `${(f.coef / DRIVERS[0].coef) * 100}%` }} /></span>
+                  <span className="text-[16px]">{PLAIN[f.key] ?? f.label}</span>
+                  <span className="relative block h-3 bg-wash"><span className={`absolute inset-y-0 left-0 ${f.coef >= 0 ? "bg-flow" : "bg-ghost"}`} style={{ width: `${(Math.abs(f.coef) / INPUT_MAX) * 100}%`, minWidth: 2 }} /></span>
                 </li>
               ))}
             </ul>

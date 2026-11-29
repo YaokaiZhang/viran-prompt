@@ -606,3 +606,38 @@ export function HonestChances({ clock, bins, note, tune, tuneLead }: { clock: Cl
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ 06 · how the model works: one formula, plain inputs (model.json features) */
+export function ModelInputs({ clock, inputs, total, info }: { clock: Clock; inputs: { label: string; w: number }[]; total: number; info: string }) {
+  const t = useT(clock, 10, 8);
+  const fade = 1 - seg(t, 9.3, 9.9);
+  const max = Math.max(0.01, ...inputs.map((f) => Math.abs(f.w)));
+  const steps = ["Past notices", `${total} plain inputs`, "Chance of a tender"];
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center gap-8" style={{ opacity: fade }}>
+      <div className="flex items-center gap-3" style={{ opacity: ease(t, 0.1, 0.7) }}>
+        {steps.map((x, i) => (
+          <span key={x} className="flex items-center gap-3">
+            <span className={`border px-4 py-2.5 text-[17px] ${i === 2 ? "border-flow bg-flow text-paper" : "border-ink"}`}>{x}</span>
+            {i < 2 && <span className="text-[20px] text-ink-2">→</span>}
+          </span>
+        ))}
+        <span className="ml-2"><Info text={info} label="The formula" align="right" /></span>
+      </div>
+      <div>
+        <p className="flex justify-between border-b border-ink pb-2 text-[15px] text-ink-2"><span>The inputs that weigh most</span><span><span className="text-flow">■</span> raises the chance · <span className="text-mute">■</span> lowers it</span></p>
+        <ul className="mt-1">
+          {inputs.map((f, i) => {
+            const k = easeInOut(seg(t, 0.8 + i * 0.2, 1.8 + i * 0.2));
+            return (
+              <li key={f.label} className="grid h-11 grid-cols-[minmax(0,1fr)_280px] items-center gap-6 border-b border-line">
+                <span className="text-[17px]">{f.label}</span>
+                <span className="relative block h-3.5 bg-wash"><span className="absolute inset-y-0 left-0" style={{ width: `${(Math.abs(f.w) / max) * 100 * k}%`, minWidth: 2, background: f.w >= 0 ? C.flow : C.ghost }} /></span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}

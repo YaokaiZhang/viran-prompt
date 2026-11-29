@@ -112,7 +112,6 @@ export function Cover() {
             </div>
           )}
           <CoverScene phone={phone} labels={labels} onPhase={setPhase} playing={!gone} fast={fast} onReady={() => setReady(true)} />
-          <div ref={labels.deadline} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Must be spent by {FACTS.rrf.paymentsDue}</span></div>
           <div ref={labels.balance} className="pin" data-tone="ink"><i /><b /><span ref={labels.balanceText} className="t-meta">Money left to spend</span></div>
           <div ref={labels.burn} className="pin max-md:!hidden" data-side="right" data-tone="ink"><i /><b /><span className="t-meta">Spent month by month</span></div>
           <div ref={labels.tender} className="pin" data-side="up" data-tone="flow"><i /><b /><span className="t-meta">Tenders, months ahead</span></div>

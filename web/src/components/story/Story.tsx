@@ -4,12 +4,12 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
 import { Opening } from "./visuals";
-import { Timed, GrantVs, BlindTest, HonestChances, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
+import { Timed, GrantVs, BlindTest, HonestChances, ModelInputs, Verdicts, AlertWhy, RealBook, type Verdict } from "./visuals2";
 import { Visual3D } from "./Visual3D";
 import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META } from "@/data/real";
 import { REAL_GRANTS } from "@/data/real/grants";
 import { MODEL, isFound } from "@/data/model";
-import { SCORED, STOPS, MARGIN, BID_COST, TUNE, TUNE_LEAD, HORIZON, LEADS, fmtMonth } from "@/lib/real";
+import { SCORED, STOPS, MARGIN, BID_COST, TUNE, TUNE_LEAD, HORIZON, LEADS, fmtMonth, FEATURE_PLAIN } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
@@ -89,6 +89,15 @@ const WHY_EVIDENCE = (() => {
   const call = ev.filter((e) => /^Call for tenders/.test(e.what)).at(-1);
   return [pin, canc, call, ...ev].filter((e, i, a): e is NonNullable<typeof e> => !!e && a.indexOf(e) === i).slice(0, 2);
 })();
+/* ---- How the model works: the inputs that weigh most (model.json features), plain words */
+const TOP_INPUTS = [...MODEL.features].sort((a, b) => Math.abs(b.coef) - Math.abs(a.coef)).slice(0, 7).map((f) => ({ label: FEATURE_PLAIN[f.key] ?? f.label, w: f.coef }));
+const MODEL_INFO = [
+  "Logistic regression: score = intercept + the sum of weight × input; chance = 1 ÷ (1 + e^−score).",
+  "Inputs are counts (on a log scale), recency and yes/no signals, each standardised; bars show the weight on that scale.",
+  "Inputs that move together share the work: the buyer's all-time total gets a negative weight because its recent activity already carries most of the signal.",
+  `One model per lead time, each trained only on months before the test month. All ${MODEL.features.length} inputs are listed on /proof.`,
+].join("\n");
+
 /* ---- Ch 8: the real bid book (lib/real.ts expected €) */
 /** Showcase rows under the value cap, so the amounts are the buyers' own values. */
 const BOOK = [...SCORED].filter((a) => a.ev !== null && a.ev > 0 && !a.capped).sort((a, b) => (b.ev ?? 0) - (a.ev ?? 0)).slice(0, 6);
@@ -98,9 +107,9 @@ const LINKS = [
   { href: "/grants", title: "Grant → tender", meta: "Polish grants and the tenders that follow them" },
   { href: "/proof", title: "Proof", meta: "How well it predicts, and the ideas that failed" },
 ];
-const CHAPTERS = ["The problem", "The test", "Honest chances", "Grant → tender", "Add a source", "Every alert shows why", "The bid book"];
+const CHAPTERS = ["The problem", "Follow the money", "The test", "Honest chances", "Add a source", "How the model works", "Every alert shows why", "The bid book"];
 
-/** The story: 7 full-screen chapters whose visuals autoplay on entry, then the way in. */
+/** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story() {
   const gl = useWebGL();
   const reduced = useReducedMotion();
@@ -148,35 +157,40 @@ export function Story() {
             pins={[{ text: "Buyer starts planning · months before", tone: "flow", side: "down" }, { text: "Published · about a month to answer", side: "up" }, { text: "Budget set aside", side: "up" }]}
             fallback={<Timed clock={c} dur={8} render={(p) => <Opening p={p} />} />} />
         )} />
-      <Chapter id="ch-2" index={2} kicker="Proof · tested on real data" title={`${TOP100} of our\ntop 100 came\ntrue, ${FAR}\nmonths ahead.`}
-        sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
-        link={{ href: "/proof", label: "The full test ↗" }}
-        note="Real results · TED"
-        visual={(c) => <BlindTest clock={c} scale={{ dataset: DATASET, test: TED }} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
-      <Chapter id="ch-3" index={3} kicker="Proof · honest chances" title={"When we say\n30%, about\n30% happen."}
-        sentence="We grouped every prediction by the chance we gave it, then counted how many really happened."
-        link={{ href: "/proof", label: "The full test ↗" }}
-        note="Real results · TED"
-        visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
-      <Chapter id="ch-4" index={4} kicker="Creativity · a new signal" title={"The grant names\nthe project."}
-        sentence={`When Poland awards a local grant, the tender follows. We matched ${n0(GRANTS)} grants to Poland's tender portal.`}
+      <Chapter id="ch-2" index={2} kicker="The idea · follow the money" title={"Follow the\nmoney. The\ntender follows\nthe grant."}
+        sentence={`When Poland awards a local grant, a tender for that project usually follows. We matched ${n0(GRANTS)} grants to Poland's tender portal.`}
         link={{ href: "/grants", label: "Grant → tender, in detail ↗" }}
         note="Real data · Poland's tender portal"
         visual={(c) => (
           <GrantVs clock={c} after={GH.within_18m} afterLabel="got a tender within 18 months" before={GH.before_12m} beforeLabel="in the year before the grant"
             lag={`Typically ${GH.median_lag_months} months after the grant`} foot={`${n0(GRANTS)} Polish government grants · ${REAL_GRANTS.period.grants.replace(/(\d{4})-\d\d/g, "$1").replace(" to ", "–")} · matched on ${Math.round(BZP / 1e3)}k notices from Poland's tender portal`} />
         )} />
+      <Chapter id="ch-3" index={3} kicker="Proof · tested on real data" title={`${TOP100} of our\ntop 100 came\ntrue, ${FAR}\nmonths ahead.`}
+        sentence={`Tested on ${(TED / 1e6).toFixed(2)}M real EU notices, ${RATIO}× the organisers' dataset. Right = a tender within the predicted ${HORIZON.window_months} months.`}
+        link={{ href: "/proof", label: "The full test ↗" }}
+        note="Real results · TED"
+        visual={(c) => <BlindTest clock={c} scale={{ dataset: DATASET, test: TED }} ahead={AHEAD} cases={SHOW_CASES} counts={CASE_COUNTS} info={SCOPE_INFO} />} />
+      <Chapter id="ch-4" index={4} kicker="Proof · honest chances" title={"When we say\n30%, about\n30% happen."}
+        sentence="We grouped every prediction by the chance we gave it, then counted how many really happened."
+        link={{ href: "/proof", label: "The full test ↗" }}
+        note="Real results · TED"
+        visual={(c) => <HonestChances clock={c} bins={CAL} note="The chance is for a tender in the predicted month, tested on months the model never saw." tune={TUNE} tuneLead={Number(TUNE_LEAD)} />} />
       <Chapter id="ch-5" index={5} kicker="Creativity · repeatable" title={"Add a new\nsource.\nWe test if\nit helps."}
         sentence="Plug in any new data and it runs through the same test on past months."
         link={{ href: "/proof", label: "Every test ↗" }}
         note="Real results"
         visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
-      <Chapter id="ch-6" index={6} kicker="Clear reasons" title={"Every alert\nshows why."}
+      <Chapter id="ch-6" index={6} kicker="Clear method" title={"One simple\nformula.\nNo black box."}
+        sentence={`A logistic regression over ${MODEL.features.length} plain inputs, trained only on months before each test month.`}
+        link={{ href: "/proof", label: "How the model works ↗" }}
+        note="Real model"
+        visual={(c) => <ModelInputs clock={c} inputs={TOP_INPUTS} total={MODEL.features.length} info={MODEL_INFO} />} />
+      <Chapter id="ch-7" index={7} kicker="Clear reasons" title={"Every alert\nshows why."}
         sentence="Every alert lists its 3 reasons and the notices behind them."
         link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
         note="Real alert"
         visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} evidence={WHY_EVIDENCE} />} />
-      <Chapter id="ch-7" index={7} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
+      <Chapter id="ch-8" index={8} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
         sentence={`${REAL_ALERTS.alerts.length} tenders coming and ${REAL_ALERTS.stops.length} to skip, on real buyers, ranked by the € you could earn.`}
         link={{ href: "/app", label: "Open the bid book ↗" }}
         note="Real alerts"
@@ -205,7 +219,7 @@ export function Story() {
           ))}
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
-          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–7: real measurements · Chapter 1: illustration</p>
+          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–8: real measurements · Chapter 1: illustration</p>
           <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED {RECORD_YEARS} · Polish grants (Polski Ład) and the BZP portal · tested and left out: Polish procurement plans, EIB loans, Kohesio, RRF payments</p>
         </footer>
       </section>

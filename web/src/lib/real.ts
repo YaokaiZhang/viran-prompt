@@ -196,3 +196,25 @@ export const TUNE: { want: string; take: number; right: number; times: number | 
     { want: "Want to miss less?", take: long, right: Math.round(tk[long].right * 100), times: Math.round(tk[long].caught / tk[short].caught) },
   ];
 })();
+
+/** Model inputs in plain words (keys from model.json features). */
+export const FEATURE_PLAIN: Record<string, string> = {
+  k_all: "How often the buyer bought this before",
+  k12: "Tenders in this category in the last year",
+  k24: "Tenders in this category in the last 2 years",
+  b_k12: "How busy the buyer was in the last year",
+  b_kall: "The buyer's all-time number of tenders",
+  cd_k12: "How busy this market is in the country",
+  recent: "How recently it last bought this",
+  b_share: "How much of its buying is this category",
+  pin_open: "A planned-purchase notice not yet followed by a tender",
+  canc_open: "A cancelled tender not yet relaunched",
+  pin_n12: "Planned-purchase notices in the last year",
+  end_inwin: "A contract running out",
+  cad_near: "Its usual buying rhythm points to now",
+  lag12: "It bought in the same month last year",
+  lag24: "It bought in the same month 2 years ago",
+  lag36: "It bought in the same month 3 years ago",
+  same_moy_rate: "It usually buys in this month",
+};
+
