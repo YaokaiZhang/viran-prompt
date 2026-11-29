@@ -11,12 +11,17 @@ import { RuleChip } from "@/components/shared/Rule";
 import { Term } from "@/components/shared/Term";
 import { EmptyState, Odometer } from "@/components/shared/bits";
 import { eur } from "@/lib/motion";
-import { ACTIVE_RULES, countryName, fmtMonth, MARGIN, monthIndex, RULE_SHORT, SCORED as ALERTS, STOPS, VALUE_CAP, type Scored } from "@/lib/real";
+import { MODEL } from "@/data/model";
+import { REAL_META } from "@/data/real";
+import { ACTIVE_RULES, BID_COST, countryName, fmtMonth, MARGIN, monthIndex, RULE_SHORT, SCORED as ALERTS, STOPS, VALUE_CAP, type Scored } from "@/lib/real";
 
 type Sort = "ev" | "lead" | "p";
 const COUNTRIES = Array.from(new Set([...ALERTS, ...STOPS].map((a) => a.country))).sort();
 const CATEGORIES = Array.from(new Set(ALERTS.map((a) => a.cpv_label))).sort();
 const RULES = ACTIVE_RULES.filter((k) => ALERTS.some((a) => a.rules.includes(k)));
+const RECORD = (REAL_META.sources as { record_notices?: number } | undefined)?.record_notices ?? 0;
+const TEST_MONTHS = MODEL.protocol.archive.scored_months ?? MODEL.protocol.archive.cutoffs.length;
+const SOURCE_LINE = `Scored on ${(RECORD / 1e6).toFixed(2)}M TED notices + the dataset · backtested on ${TEST_MONTHS} months`;
 /** null expected € (no value published) sorts last, then by chance. */
 const byEv = (a: Scored, b: Scored) => (b.ev ?? -Infinity) - (a.ev ?? -Infinity) || b.pWindow - a.pWindow;
 
@@ -42,6 +47,7 @@ export function BidBook() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [why, setWhy] = useState(false);
+  const [formula, setFormula] = useState(false);
   // deep link: /app?alert=A001 (alert id) or ?alert=fi-abaf1563 (buyer slug) opens that alert's drawer
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("alert");
@@ -89,20 +95,30 @@ export function BidBook() {
   return (
     <>
       <PageHeader
-        kicker="For suppliers · Calls before they are published · real buyers, from Dec 2026"
+        kicker={SOURCE_LINE}
         title="Bid book"
         right={
           <div className="flex items-end gap-6 md:gap-10">
             <div>
               <p className="t-meta text-ink-2"><Term k="Sum of the expected € of the alerts worth bidding on. Open an alert to see how it is counted.">You can expect to win</Term></p>
               <p className="t-fig mt-2"><Odometer value={eur(total)} /></p>
-              <p className="t-meta mt-2 text-mute">Assumes {Math.round(MARGIN * 100)}% margin · values capped at {eur(VALUE_CAP, 0)}</p>
+              <button type="button" aria-expanded={formula} aria-controls="ev-formula" onClick={() => setFormula((v) => !v)} className="tap t-meta mt-2 inline-flex items-center gap-1 text-ink-2 underline underline-offset-4 hover:text-ink">
+                Ranked by expected € · formula <span aria-hidden="true" className="mono">{formula ? "−" : "+"}</span>
+              </button>
             </div>
             <div><p className="t-meta text-ink-2">Alerts</p><p className="t-fig mt-2 text-flow"><FlowIcon kind="bid" className="mr-2" /><Odometer value={String(positives.length)} /></p></div>
             <div><p className="t-meta text-ink-2">Don&apos;t bid</p><p className="t-fig mt-2 text-stop"><FlowIcon kind="stop" className="mr-2" /><Odometer value={String(stops.length)} /></p></div>
           </div>
         }
       />
+
+      {formula && (
+        <div id="ev-formula" className="tip-in border-t border-ink bg-flow-wash">
+          <p className="page mono flex flex-wrap items-center gap-x-2 gap-y-1 py-3 text-[13px]">
+            <span className="font-medium text-flow">Expected €</span> = chance of a call in the window × win chance 1 ÷ (last bids + 1) × the buyer&apos;s last value (capped at {eur(VALUE_CAP, 0)}) × your margin {Math.round(MARGIN * 100)}% − bid cost {eur(BID_COST)}
+          </p>
+        </div>
+      )}
 
       <section aria-label="Horizon" className="border-t border-ink">
         <div className="page py-4 md:py-6">

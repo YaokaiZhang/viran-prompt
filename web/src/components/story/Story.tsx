@@ -3,21 +3,13 @@ import { useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Chapter, ProgressRail } from "./Chapter";
-import { Opening, BookSort } from "./visuals";
-import { ModelScore, Timed, CoverageGrid, MoneyShare, GrantLag, ProfileBars, PlansEarly } from "./visuals2";
+import { Opening } from "./visuals";
+import { Timed, MoneyShare, GrantLag, RecordScale, HitRate, Verdicts, AlertWhy, RealBook, type Verdict, type Knob } from "./visuals2";
 import { Visual3D } from "./Visual3D";
-import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META, REAL_EU_CYCLE, REAL_EU_PROFILE } from "@/data/real";
-import { MODEL, modelRow, rulesRow } from "@/data/model";
-import { COVERAGE } from "@/data/coverage";
-import { PITCH } from "@/data/sim";
-
-type PlanArm = { ap: number };
-/** Polish plan backtest, written by the pipeline into model.json (not part of the typed core). */
-const PL_PLANS = (MODEL as unknown as {
-  pl_plans: { fetch: { plans_ours: number }; backtest: { archive: { pl: { base: PlanArm; plans: PlanArm } } } };
-}).pl_plans;
-const PL_PL = PL_PLANS.backtest.archive.pl;
-import { SCORED } from "@/lib/real";
+import { REAL_ALERTS, REAL_BUYERS, REAL_CASES, REAL_META, REAL_EU_CYCLE } from "@/data/real";
+import { REAL_GRANTS } from "@/data/real/grants";
+import { MODEL, modelRow, rulesRow, isFound } from "@/data/model";
+import { SCORED, STOPS, MARGIN, BID_COST } from "@/lib/real";
 import { useReducedMotion, useWebGL } from "@/lib/hooks";
 
 const StoryCanvas = dynamic(() => import("@/components/three/StoryCanvas"), { ssr: false });
@@ -32,55 +24,86 @@ const FEATURED_BUYER = (() => {
 })();
 
 const pct = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
-const of20 = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 20)} of 20`);
 const x = (v: number) => `×${v.toFixed(2)}`;
-
-/* ---- Ch 2: the provided dataset is a sample (model.json dataset_labels, meta.json sources, coverage.json) */
-const SRC = (REAL_META.sources ?? {}) as { archive?: { rows: number }; live?: { rows: number } };
-const ARCHIVE_ROWS = SRC.archive?.rows ?? 0, LIVE_ROWS = SRC.live?.rows ?? 0;
-const DATASET_SHARE = MODEL.dataset_labels?.coverage_share ?? 0;
-const COV_A = COVERAGE.protocols.archive.universes.strict.share_covered ?? 0;
-const COV_26 = COVERAGE.protocols.ted2026?.universes.strict.share_covered ?? COV_A;
-const COVERED: [number, number] = [Math.min(COV_A, COV_26), Math.max(COV_A, COV_26)];
-const CEILING = MODEL.protocol.archive.note.match(/Ceiling: (\d+)%/)?.[1];
 const M = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3)}k`);
+const n0 = (v: number) => v.toLocaleString("en");
 
-/* ---- Ch 3: the model (model.json; the 2026 tiers from coverage.json's full universe, which equals model.json's 2026 universe) */
+/* ---- Ch 2: we rebuilt the record (meta.json, grants.json, model.json dataset_labels) */
+const DATASET = REAL_META.dataset.notices;
+const TED = (REAL_META.sources as { record_notices?: number } | undefined)?.record_notices ?? 0;
+const GH = REAL_GRANTS.headline;
+const BZP = GH.bzp_notices, GRANTS = GH.projects_scored;
+const DATASET_SHARE = MODEL.dataset_labels?.coverage_share ?? 0;
+const RATIO = Math.round((TED + BZP + GRANTS) / DATASET);
+/** "2017–2026": first year of the TED archive (model.json protocol note) to the last live notice (meta.json). */
+const RECORD_YEARS = `${MODEL.protocol.archive.note.match(/TED archive \w+ (\d{4})/)?.[1] ?? ""}–${(REAL_META.sources as { live?: { last: string } }).live?.last.slice(0, 4) ?? ""}`;
+
+/* ---- Ch 3: the blind test (model.json) + real dated cases (cases.json) */
+const P = MODEL.protocol.archive;
+const MONTHS = P.scored_months ?? P.cutoffs.length;
+const PREDICTIONS = (P.pairs_per_month ?? 0) * MONTHS;
 const mA = modelRow(MODEL.methods.archive), rA = rulesRow(MODEL.methods.archive), m26 = modelRow(MODEL.methods.ted2026);
-const T26 = COVERAGE.protocols.ted2026?.universes.full.tiers ?? MODEL.tiers;
-const LIKELY = T26.find((t) => t.key === "likely"), WATCH = T26.find((t) => t.key === "watch");
-const PROOF_SENTENCE = [
-  "Each month a calibrated logistic regression scores every buyer + category pair: will it publish a call?",
-  `On archive years it had not seen, it scores ${mA?.ap ?? "—"} average precision; our hand-written rules, ${rA?.ap ?? "—"}.`,
-  m26 ? `On 2026, ${of20(m26.p_at_20)} top pairs and ${pct(m26.p_at_100)} of the top 100 published.` : "",
-  LIKELY && WATCH ? `“Likely” alerts were right ${pct(LIKELY.precision)} of the time, “watch” ${pct(WATCH.precision)}.` : "",
-].filter(Boolean).join(" ");
+const HITS = REAL_CASES.cases.filter((c) => c.outcome === "hit");
+/** Three hits from three different countries, each with both links. */
+const SHOW_CASES = HITS.filter((c) => c.signal?.url && c.tender?.url).filter((c, i, a) => a.findIndex((d) => d.country === c.country) === i).slice(0, 3);
+const count = (o: string) => REAL_CASES.cases.filter((c) => c.outcome === o).length;
+const CASE_COUNTS = `${count("hit")} hits · ${count("false_alarm")} false alarms · ${count("missed")} misses shown`;
 
-/* ---- Ch 4: the money cycle (eu_cycle.json) */
+/* ---- Ch 4: grant -> tender (grants.json; real windows only) */
+const WIN = REAL_GRANTS.windows;
+const GRANT_BARS = WIN.map((w) => ({ label: `${w.label} the award`, v: w.real, tone: (w.from < 0 ? "ink" : "flow") as "ink" | "flow", text: pct(w.real, w.real < 0.1 ? 1 : 0) }));
+
+/* ---- Ch 5: the money cycle (eu_cycle.json) */
 const EFF = REAL_EU_CYCLE.effects;
 const QUARTERS = REAL_EU_CYCLE.eu_total.map((q) => ({ q: q.q, share: q.share, partial: q.partial ?? (q.q === REAL_EU_CYCLE.partial_quarter.q ? (true as const) : undefined) }));
-const PEAK = QUARTERS.filter((q) => q.share != null).reduce((a, b) => ((b.share ?? 0) > (a.share ?? 0) ? b : a));
 const CYCLE_CHIPS = [
   { k: "RAMP · 2025 VS 2024", v: x(EFF.ramp_2025_vs_2024.ratio) },
   { k: "CLIFF · OCT–NOV 2026 VS 2025", v: x(EFF.cliff_octnov_2026_vs_2025.ratio) },
-  { k: "RRF-HEAVY · Q2–Q3 2026 VS 2025", v: x(EFF.cliff_rrf_heavy.ratio) },
 ];
 
-/* ---- Ch 6: tender profile (eu_profile.json) */
-const PE = REAL_EU_PROFILE.effects;
-const PROFILE_ROWS = [
-  { label: "Works · single-bid awards", ...PE.works.single_bid },
-  { label: "Works · failed or discontinued", ...PE.works.fail },
-  { label: "Supplies · single-bid awards", ...PE.supplies.single_bid },
-];
-const sgn = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(v)}`;
+/* ---- Ch 6: every source takes the same test (model.json tested_sources + the two found ones) */
+const TS = MODEL.tested_sources;
+const tsRow = (key: string, metric: (d: string) => string | undefined): Verdict | null => {
+  const s = TS.find((r) => r.key === key);
+  return s ? { label: s.label.replace(/\s*\(.*\)\s*/, "").replace(/ annual /, " "), metric: metric(s.detail) ?? "", found: isFound(s.verdict) } : null;
+};
+const VERDICTS: Verdict[] = [
+  { label: "Polish government grants", metric: `${pct(GH.within_12m)} → a tender within 12 months`, found: true },
+  { label: "EU money cycle", metric: `${x(EFF.ramp_2025_vs_2024.ratio)} ramp · ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} cliff`, found: true },
+  tsRow("pl_plans", (d) => { const m = d.match(/AP all pairs ([\d.]+) -> ([\d.]+)/); return m ? `score ${m[1]} → ${m[2]}` : undefined; }),
+  tsRow("eib", (d) => { const m = d.match(/ratio ([\d.]+) \(95% CI ([\d.]+)-([\d.]+)\)/); return m ? `calls ×${m[1]} (CI ${m[2]}–${m[3]})` : undefined; }),
+  tsRow("cohesion", (d) => (/no step/i.test(d) ? "no step when a project starts" : undefined)),
+  tsRow("rrf", (d) => { const m = d.match(/r ≈ (-?[\d.]+)/); return m ? `r ≈ ${m[1].replace("-", "−")}` : undefined; }),
+].filter((v): v is Verdict => !!v);
+
+/* ---- Ch 7: one real alert, its 3 reasons and the notices behind them (alerts.json) */
+const WHY_ALERT = SCORED.find((a) => (a.reasons?.length ?? 0) >= 3 && a.reasons!.some((r) => /^Planned-purchase notice/.test(r.text)) && a.evidence.filter((e) => e.url).length >= 2)
+  ?? SCORED.find((a) => (a.reasons?.length ?? 0) >= 3) ?? SCORED[0];
+const WHY_EVIDENCE = (() => {
+  const ev = WHY_ALERT.evidence.filter((e) => e.url && !/^Last award/.test(e.what));
+  const pin = ev.filter((e) => /^Prior information/.test(e.what)).at(-1);
+  const call = ev.filter((e) => /^Call for tenders/.test(e.what)).at(-1);
+  return [pin, call, ...ev].filter((e, i, a): e is NonNullable<typeof e> => !!e && a.indexOf(e) === i).slice(0, 2);
+})();
+const FEATURES = REAL_META.model?.features.length ?? MODEL.features.length;
+/** The threshold knob: each tier (model.json tiers), plus the strictest point of the PR curve above them. */
+const KNOB: Knob[] = (() => {
+  const tiers = MODEL.tiers.filter((t) => t.precision != null && t.recall != null)
+    .map((t) => ({ threshold: t.threshold, precision: t.precision!, recall: t.recall!, fp: MODEL.pr_curve.find((p) => p.threshold === t.threshold)?.fp ?? null, tier: t.key }));
+  const top = Math.max(...tiers.map((t) => t.threshold));
+  const strict = [...MODEL.pr_curve].filter((p) => p.threshold > top && p.precision != null && p.recall != null).sort((a, b) => b.threshold - a.threshold)[0];
+  return [...tiers, ...(strict ? [{ threshold: strict.threshold, precision: strict.precision!, recall: strict.recall!, fp: strict.fp }] : [])].sort((a, b) => a.threshold - b.threshold);
+})();
+
+/* ---- Ch 8: the real bid book (lib/real.ts expected €) */
+const BOOK = [...SCORED].filter((a) => a.ev !== null && a.ev > 0).sort((a, b) => (b.ev ?? 0) - (a.ev ?? 0)).slice(0, 6);
 
 const LINKS = [
   { href: `/ledger/${FEATURED_BUYER}`, title: "A buyer", meta: "Real notices, a live alert and a past check" },
   { href: "/cliff", title: "Watch the money", meta: "EU money cycle by country, and grant → tender" },
   { href: "/proof", title: "Proof", meta: "How well it predicts, and the ideas that failed" },
 ];
-const CHAPTERS = ["The problem", "A 3% sample", "The model", "Money cycle", "Grant → tender", "Tender profile", "Polish plans", "The bid book"];
+const CHAPTERS = ["The problem", "The record", "The blind test", "Grant → tender", "Money cycle", "Every source tested", "Every alert shows why", "The bid book"];
 
 /** The story: 8 full-screen chapters whose visuals autoplay on entry, then the way in. */
 export function Story() {
@@ -124,68 +147,59 @@ export function Story() {
       <ProgressRail labels={CHAPTERS} />
       <Chapter id="ch-1" index={1} gate three kicker="The problem" title={"Suppliers arrive\ntoo late."}
         sentence="They find a tender the day it is published, with 35 days to answer. The buyer decided to buy months earlier."
-        note="Simulated fund"
+        note="Illustration"
         visual={(c) => (
           <Visual3D scene="opening" {...c} label="A fund of public money drains into tenders months before the notice is published; suppliers usually arrive on publication day."
             pins={[{ text: "Buyer starts planning · months before", tone: "flow", side: "down" }, { text: "Published · 35 days to answer", side: "up" }]}
             fallback={<Timed clock={c} dur={8} render={(p) => <Opening p={p} />} />} />
         )} />
-      <Chapter id="ch-2" index={2} kicker="The data gap" title={"The dataset\nsees 3%."}
-        sentence={`The provided dataset holds only ${pct(DATASET_SHARE, 1)} of the 2026 TED calls its own buyers published. So we rebuilt the rest from the public TED record: ${M(ARCHIVE_ROWS)} notices from 2017–2025 and ${M(LIVE_ROWS)} from 2026, for the same buyers.`}
-        status={{ tone: "measured", text: "Measured · complete TED record" }}
-        tag={CEILING ? `${CEILING}% of each month's calls come from buyer + category pairs we already track` : undefined}
-        link={{ href: "/proof", label: "Where we have data ↗" }}
+      <Chapter id="ch-2" index={2} kicker="Proof · the record" title={"We rebuilt\nthe record."}
+        sentence={`The dataset holds ${n0(DATASET)} notices, about ${pct(DATASET_SHARE, 1)} of its buyers' calls. We added ${M(TED)} TED notices (${RECORD_YEARS}) for the same buyers, ${M(BZP)} Polish national notices and ${M(GRANTS)} Polish grants: ${RATIO}× the data.`}
+        status={{ tone: "measured", text: "Measured · notice counts" }}
         note="Real data"
-        visual={(c) => <CoverageGrid clock={c} datasetShare={DATASET_SHARE} archiveRows={ARCHIVE_ROWS} liveRows={LIVE_ROWS} covered={COVERED} />} />
-      <Chapter id="ch-3" index={3} kicker="The model" title={"Which calls\nare coming."}
-        sentence={PROOF_SENTENCE}
-        status={{ tone: "measured", text: "Tested · archive years + 2026" }}
+        visual={(c) => (
+          <RecordScale clock={c} dataset={DATASET} share={DATASET_SHARE} parts={[
+            { label: `TED notices ${RECORD_YEARS}`, n: TED, fill: "#0E8A57" },
+            { label: "Polish national notices (BZP)", n: BZP, fill: "#1DBF73" },
+            { label: "Polish government grants", n: GRANTS, fill: "#1DBF73", opacity: 0.45 },
+          ]} />
+        )} />
+      <Chapter id="ch-3" index={3} kicker="Proof · the blind test" title={`Tested on ${MONTHS}\nmonths it\nnever saw.`}
+        sentence={`${M(PREDICTIONS)} buyer × category × month predictions, scored against what was published. Of our top 100 each month, ${pct(mA?.p_at_100)} came true${m26 ? ` (${pct(m26.p_at_100)} in 2026)` : ""}. The usual rules (planned-purchase notice, contract runs out, regular cadence): ${pct(rA?.p_at_100)}.`}
+        status={{ tone: "measured", text: "Walk-forward · no peeking" }}
         link={{ href: "/proof", label: "The full test ↗" }}
-        note="Real results"
-        visual={(c) => <ModelScore clock={c} />} />
-      <Chapter id="ch-4" index={4} kicker="Watch the money · 1 · Market volume" title={"Money comes\nin cycles."}
-        sentence={`EU-funded calls follow the EU budget cycle. Their share of all TED calls peaked at ${pct(PEAK.share, 1)} in ${PEAK.q}. The 2021–27 ramp lifted them ${x(EFF.ramp_2025_vs_2024.ratio)} in 2025; as the recovery fund ends they dropped ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} in Oct–Nov 2026 vs 2025, and ${x(EFF.cliff_rrf_heavy.ratio)} in recovery-fund-heavy countries (Q2–Q3).`}
-        status={{ tone: "measured", text: "Tested · found (market level)" }}
-        tag="Sizes the market by country and sector, before the calls appear"
-        link={{ href: "/cliff", label: "The cycle by country ↗" }}
-        note="Real data · TED"
-        visual={(c) => <MoneyShare clock={c} quarters={QUARTERS} chips={CYCLE_CHIPS} />} />
-      <Chapter id="ch-5" index={5} kicker="Watch the money · 2 · Grant → tender" title={"The grant names\nthe project."}
-        sentence={`We matched Polish government grants (2021–23) to tenders on the national portal. ${pct(PITCH.grant.within12)} of funded projects got a matching tender within 12 months and ${pct(PITCH.grant.within18)} within 18. Median lag: ${PITCH.grant.medianLagMonths} months.`}
+        note="Real results · TED"
+        visual={(c) => <HitRate clock={c} ours={mA?.p_at_100 ?? 0} ours26={m26?.p_at_100 ?? null} rules={rA?.p_at_100 ?? 0} months={MONTHS} cases={SHOW_CASES} counts={CASE_COUNTS} />} />
+      <Chapter id="ch-4" index={4} kicker="Creativity · a new signal" title={"The grant names\nthe project."}
+        sentence={`${n0(GRANTS)} Polish government grants matched to tenders on the national portal: ${pct(GH.within_12m)} got a matching tender within 12 months, typically ${GH.median_lag_months} months after the award (${pct(GH.before_12m, 1)} in the 12 months before).`}
         status={{ tone: "measured", text: "Tested · found (Poland)" }}
-        tag="Programmes ended in 2023: this shows the mechanism. Tenders are national, below the EU threshold."
         link={{ href: "/cliff#grant-tender", label: "Grant → tender, in detail ↗" }}
         note="Real data · BZP"
         visual={(c) => (
-          <GrantLag clock={c}
-            bars={[
-              { label: "Funded · within 12 months", v: PITCH.grant.within12, tone: "flow", text: pct(PITCH.grant.within12) },
-              { label: "Funded · within 18 months", v: PITCH.grant.within18, tone: "flow", text: pct(PITCH.grant.within18) },
-              { label: "Funded · 12 months before", v: PITCH.grant.before12, tone: "ink", text: pct(PITCH.grant.before12, 1) },
-            ]}
-            foot={[`MEDIAN LAG ${PITCH.grant.medianLagMonths} MONTHS · MOST TENDERS IN MONTH ${PITCH.grant.peakMonth}`, "METHOD ON /CLIFF"]} />
+          <GrantLag clock={c} bars={GRANT_BARS}
+            foot={[`MEDIAN LAG ${GH.median_lag_months} MONTHS AFTER THE AWARD`, `${n0(GRANTS)} GRANTS · ${n0(BZP)} NATIONAL NOTICES · ${REAL_GRANTS.period.grants}`]} />
         )} />
-      <Chapter id="ch-6" index={6} kicker="Watch the money · 3 · Tender profile" title={"EU money\nchanges the bid."}
-        sentence={`EU-funded tenders behave differently. Works draw more bidders (${sgn(PE.works.single_bid.pp)} pp single-bid awards) but fail more often (${sgn(PE.works.fail.pp)} pp). Supplies get more single-bid awards (${sgn(PE.supplies.single_bid.pp)} pp). That changes how worth bidding a call is.`}
-        status={{ tone: "measured", text: "Tested · found" }}
-        tag={`TED award notices ${REAL_EU_PROFILE.period} · compared within country, year, category and procedure`}
+      <Chapter id="ch-5" index={5} kicker="Creativity · market size" title={"Money sets\nthe size of\nthe market."}
+        sentence={`EU-funded calls follow the EU budget: up ${x(EFF.ramp_2025_vs_2024.ratio)} in the 2025 ramp, down ${x(EFF.cliff_octnov_2026_vs_2025.ratio)} in Oct–Nov 2026 as the recovery fund ends. We tell suppliers which markets grow and shrink before the calls appear.`}
+        status={{ tone: "measured", text: "Tested · found (market level)" }}
+        link={{ href: "/cliff", label: "The cycle by country ↗" }}
         note="Real data · TED"
-        visual={(c) => <ProfileBars clock={c} rows={PROFILE_ROWS} />} />
-      <Chapter id="ch-7" index={7} kicker="Tested · Polish procurement plans" title={"Plans before\nthe call."}
-        sentence={`Polish buyers publish yearly procurement plans. We fetched ${PL_PLANS.fetch.plans_ours.toLocaleString("en")} plans of our buyers and tested them. Planned pairs do get more calls, but the buyer's own history already shows it: the score for Polish pairs moves from ${PL_PL.base.ap.toFixed(3)} to ${PL_PL.plans.ap.toFixed(3)}. Plans show on alerts as evidence, not in the score.`}
-        status={{ tone: "notfound", text: "Tested · no extra lift" }}
-        tag="Polish plans (e-Zamówienia) · walk-forward on archive years · same rows with and without plans"
-        note="Real data · Poland"
-        visual={(c) => (
-          <PlansEarly clock={c} bars={[
-            { label: "Polish pairs · model without plans", v: PL_PL.base.ap, tone: "mute", text: PL_PL.base.ap.toFixed(3) },
-            { label: "Polish pairs · model with plans", v: PL_PL.plans.ap, tone: "flow", text: PL_PL.plans.ap.toFixed(3) },
-          ]} />
-        )} />
-      <Chapter id="ch-8" index={8} kicker="The bid book" title={"Ranked by\nwhat you win."}
-        sentence="Every alert gets the € you can expect to win, after the odds and the cost of bidding. Some say: don't bid here."
-        note="Simulated alerts"
-        visual={(c) => <Timed clock={c} dur={6.5} hold={3.5} render={(p) => <BookSort p={p} />} />} />
+        visual={(c) => <MoneyShare clock={c} quarters={QUARTERS} chips={CYCLE_CHIPS} />} />
+      <Chapter id="ch-6" index={6} kicker="Creativity · repeatable" title={"Every source\ntakes the\nsame test."}
+        sentence="A new source goes into the same backtest and gets a verdict. Found: grants, the money cycle. No lift, kept out of the score: procurement plans, EIB loans, EU cohesion projects, recovery-fund payments."
+        link={{ href: "/proof", label: "Every test ↗" }}
+        note="Real verdicts"
+        visual={(c) => <Verdicts clock={c} rows={VERDICTS} />} />
+      <Chapter id="ch-7" index={7} kicker="Interpretability" title={"Every alert\nshows why."}
+        sentence={`One linear formula over ${FEATURES} named features. Each alert lists its top 3 reasons with their weight and links to the notices behind them.`}
+        link={{ href: `/app?alert=${WHY_ALERT.id}`, label: "Open this alert ↗" }}
+        note="Real alert"
+        visual={(c) => <AlertWhy clock={c} a={WHY_ALERT} features={FEATURES} evidence={WHY_EVIDENCE} knob={KNOB} />} />
+      <Chapter id="ch-8" index={8} kicker="Bonus · how a supplier wins" title={"Ranked by the\n€ you can win."}
+        sentence={`Expected € = chance of the call × chance to win (from the last bid count) × the buyer's last value × your margin − the cost of a bid. ${REAL_ALERTS.alerts.length} alerts and ${REAL_ALERTS.stops.length} places not to bid, on real buyers.`}
+        link={{ href: "/app", label: "Open the bid book ↗" }}
+        note="Real alerts · top by expected €"
+        visual={(c) => <RealBook clock={c} rows={BOOK} stops={STOPS.slice(0, 2)} stopCount={STOPS.length} margin={MARGIN} bidCost={BID_COST} />} />
 
       <section id="enter" aria-labelledby="enter-title" className="relative z-[1] bg-paper">
         <h2 id="enter-title" className="sr-only">Enter the product</h2>
@@ -210,8 +224,8 @@ export function Story() {
           ))}
         </ul>
         <footer className="page flex flex-wrap justify-between gap-2 py-8">
-          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–7: real measurements · Chapters 1 and 8: illustrations</p>
-          <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED archive 2017–2025 and TED 2026 · TED award notices 2019–2023 · Polish grants (Polski Ład) and the BZP portal · Polish procurement plans (tested)</p>
+          <p className="t-meta text-ink-2">Drawdown · Viran PromptHack 05 · Chapters 2–8: real measurements · Chapter 1: illustration</p>
+          <p className="t-meta text-ink-2">Sources: Viran&apos;s dataset · TED {RECORD_YEARS} · Polish grants (Polski Ład) and the BZP portal · tested and left out: Polish procurement plans, EIB loans, Kohesio, RRF payments</p>
         </footer>
       </section>
     </>

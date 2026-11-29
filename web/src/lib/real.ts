@@ -142,3 +142,20 @@ export function sourceName(ref: string) {
   const name = SOURCE[src] ?? src.toUpperCase();
   return src === "ted" || src === "boamp" || src === "doffin" ? `${name} ${id}` : name;
 }
+
+/** A model reason in a few words, for a table cell: "587 calls in 2 yrs", "Contract ends Jun 2027". */
+export function shortReason(text: string) {
+  const rules: [RegExp, (m: RegExpMatchArray) => string][] = [
+    [/^Published ([\d,]+) calls in this division in (\d+) years/, (m) => `${m[1]} calls in ${m[2]} yrs`],
+    [/^Active buyer: ([\d,]+) calls across all divisions in the last 12 months/, (m) => `Active buyer · ${m[1]} calls/yr`],
+    [/^Called in (\w+) in (.+)$/, (m) => `Calls every ${m[1]} · ${m[2].replace(/\d\d(\d\d)/g, "’$1").replace(" and", ",")}`],
+    [/^Busy market: ([\d,]+) calls in .+ in (\w\w)\b/, (m) => `Busy market in ${m[2]}`],
+    [/^A contract ends (\w+ \d{4})/, (m) => `Contract ends ${m[1]}`],
+    [/^Planned-purchase notice of (\d+ \w+ \d{4})/, (m) => `Planned purchase · ${m[1]}`],
+    [/^(\d+) planned-purchase notices/, (m) => `${m[1]} planned purchases`],
+    [/^Cancelled a procedure on (\d+ \w+ \d{4})/, (m) => `Cancelled ${m[1]} · not relaunched`],
+    [/^Usually every (\d+) days → due in (.+)$/, (m) => `Due ${m[2]} · every ${m[1]} d`],
+  ];
+  for (const [re, f] of rules) { const m = text.match(re); if (m) return f(m); }
+  return text;
+}

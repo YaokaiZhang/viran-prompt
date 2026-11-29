@@ -67,10 +67,11 @@ function Reasons({ a }: { a: Scored }) {
   return (
     <ol className="flex flex-col">
       {rs.map((r, i) => (
-        <li key={i} className="grid grid-cols-[18px_1fr_72px] items-start gap-3 border-b border-line py-2.5">
+        <li key={i} className="grid grid-cols-[18px_1fr_56px_44px] items-start gap-3 border-b border-line py-2.5">
           <span className="mono pt-0.5 text-[12px] text-ink-2">{i + 1}</span>
           <span className="text-[14px] leading-snug [overflow-wrap:anywhere]">{r.text}</span>
           <span className="relative mt-1.5 h-2.5" title={`Adds ${r.weight.toFixed(2)} to the score (log-odds)`}><span className="absolute inset-y-0 left-0 block bg-ghost" style={{ width: `${(r.weight / max) * 100}%`, minWidth: 2 }} /></span>
+          <span className="mono pt-0.5 text-right text-[12px] text-ink">+{r.weight.toFixed(2)}</span>
         </li>
       ))}
     </ol>
@@ -201,7 +202,7 @@ export function AlertDrawer({ alert, onClose, returnTo }: { alert: Scored | null
                   <MonthChances a={a} />
                 </section>
                 <section aria-label="Why">
-                  <p className="t-meta mb-1 text-ink-2">Why · biggest reasons behind the score</p>
+                  <p className="t-meta mb-1 text-ink-2">Why · top 3 reasons · weight = what each adds to the score</p>
                   <Reasons a={a} />
                   {a.rules.length > 0 && <p className="t-meta mt-2 text-mute normal-case tracking-normal">Old rules that also fire here: {a.rules.map((k) => RULE_NAME[k]).join(", ")}.</p>}
                 </section>

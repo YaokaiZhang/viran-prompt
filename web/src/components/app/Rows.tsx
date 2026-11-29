@@ -6,9 +6,9 @@ import { ProbPips } from "@/components/shared/bits";
 import { Term } from "@/components/shared/Term";
 import { eur } from "@/lib/motion";
 import type { Tier } from "@/data/real";
-import { fmtMoney, fmtMonth, fmtWindow, fmtWindowShort, TIER_LABEL, TIER_TIP, type Scored } from "@/lib/real";
+import { fmtMoney, fmtMonth, fmtWindow, fmtWindowShort, shortReason, TIER_LABEL, TIER_TIP, type Scored } from "@/lib/real";
 
-export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_212px_112px_96px_116px_80px]";
+export const ROW_COLS = "md:grid-cols-[28px_minmax(0,1fr)_176px_148px_96px_116px_80px]";
 
 /** Model tier: "Likely" (solid) or "Watch" (outline). Hover explains it. */
 export function TierTag({ t }: { t: Tier }) {
@@ -25,7 +25,7 @@ const shortMonth = (ym: string) => fmtWindowShort({ from: ym, to: ym });
 
 const TIP_WINDOW = "When the call is expected to be published.";
 const TIP_CHANCE = "Chance the buyer publishes at least one call in this category during the 3-month window (not per month).";
-const TIP_WHY = "Model tier, and the biggest reason behind the score. Open a row for all reasons and the chance per month.";
+const TIP_WHY = "Model tier, and the biggest reason behind the score, in short. Open a row for all 3 reasons, their weights and the notices behind them.";
 const TIP_VALUE = "The last value the buyer published for this kind of purchase, as published.";
 const TIP_EV = "Chance in window × your win chance × value × your margin − cost of bidding. Open a row to see each step.";
 
@@ -63,7 +63,7 @@ export function BidRow({ a, rank, hot, onHover, onOpen }: { a: Scored; rank: num
       <span className="col-span-2 col-start-2 flex flex-wrap items-center gap-3 md:contents">
         <span className="flex min-w-0 flex-col gap-1 md:order-3">
           {a.tier ? <span className="flex items-center gap-1.5"><TierTag t={a.tier} /></span> : <RuleTags ks={a.rules} />}
-          {a.reasons?.[0] && <span className="t-meta hidden truncate normal-case tracking-normal text-ink-2 md:block" title={a.reasons.map((r) => r.text).join(" · ")}>{a.reasons[0].text}</span>}
+          {a.reasons?.[0] && <span className="t-meta hidden truncate normal-case tracking-normal text-ink-2 md:block" title={a.reasons.map((r) => r.text).join(" · ")}>{shortReason(a.reasons[0].text)}</span>}
         </span>
         <span className="flex flex-col whitespace-nowrap md:order-4" title={fmtWindow(a.window)}>
           <span className="mono text-[12px]">{fmtWindowShort(a.window)}</span>
