@@ -21,7 +21,7 @@ const CASES = PICKS.map((p) => ({ ...p, e: G.examples.find((e) => e.gmina === p.
   (c): c is { gmina: string; short: string; e: GrantExample } => !!c.e,
 );
 
-/** Share of grant projects with a matching BZP notice in month k after the award: same gmina vs neighbouring gmina (curve is per 1,000, shown in %). */
+/** Share of grant projects with a matching BZP notice in month k after the award (curve is per 1,000, shown in %). */
 function EventChart() {
   const { ref, w: mw } = useWidth<HTMLDivElement>(1000);
   const w = Math.max(320, mw);
@@ -37,17 +37,12 @@ function EventChart() {
   const y = (v: number) => base - (Math.min(v, max) / max) * (base - top);
   const i0 = PTS.findIndex((p) => p.k === 0);
   const iLo = PTS.findIndex((p) => p.k === LO), iHi = PTS.findIndex((p) => p.k === HI);
-  const iPk = PTS.findIndex((p) => share(p.real) === peak);
-  const plMax = Math.max(...PTS.map((p) => share(p.placebo)));
-  /** Placebo as one step line across the full window, at its true height. */
-  const plPath = PTS.map((p, i) => `${i ? "L" : "M"}${xs(i)},${y(share(p.placebo))} L${xs(i + 1)},${y(share(p.placebo))}`).join(" ");
-  const tailTop = Math.max(...PTS.filter((p) => p.k >= 13).map((p) => share(p.real)));
   const [hov, setHov] = useState<number | null>(null);
   const hp = hov !== null ? PTS[hov] : null;
   return (
     <div ref={ref} className="relative w-full" onMouseLeave={() => setHov(null)}>
       <svg width={w} height={Hh} viewBox={`0 0 ${w} ${Hh}`} role="img"
-        aria-label={`Share of grant projects with a matching tender per month, from 12 months before to 24 months after the award. Same gmina peaks at ${peak.toFixed(1)}% in month +${H.peak_month}; the neighbouring gmina stays below half a percent.`}>
+        aria-label={`Share of grant projects with a matching tender per month, from 12 months before to 24 months after the award. It peaks at ${peak.toFixed(1)}% in month +${H.peak_month}.`}>
         <rect x={xs(iLo)} y={top} width={xs(iHi + 1) - xs(iLo)} height={base - top} fill="#E6F6EE" />
         <text x={xs(iLo) + 4} y={top - 10} fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0E8A57">HALF OF TENDERS: +{LO}–{HI} MO</text>
         {ticks.map((t) => (
@@ -65,20 +60,13 @@ function EventChart() {
         ))}
         <line x1={cx(i0)} x2={cx(i0)} y1={top - 26} y2={base} stroke="#0A0A0A" strokeWidth={1.5} />
         <text x={cx(i0) - 8} y={top - 14} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0A0A0A">GRANT AWARDED</text>
-        <text x={cx(iPk) + bw / 2 + 8} y={y(peak) + 12} textAnchor="start" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#0E8A57">SAME GMINA</text>
-        <path d={plPath} fill="none" stroke="#3A3A3A" strokeWidth={2} />
-        <text x={w - padR} y={y(tailTop) - 28} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#3A3A3A">
-          <tspan x={w - padR}>NEIGHBOURING GMINA:</tspan>
-          <tspan x={w - padR} dy="16">FLAT, AT MOST {plMax.toFixed(1)}% A MONTH</tspan>
-        </text>
         <text x={w - padR} y={base + 46} textAnchor="end" fontFamily="var(--font-mono)" fontSize="12" letterSpacing="1" fontWeight="500" fill="#3A3A3A">MONTHS FROM AWARD →</text>
         {PTS.map((_, i) => <rect key={`h${i}`} x={xs(i)} y={0} width={step} height={Hh - 20} fill="transparent" onMouseEnter={() => setHov(i)} />)}
       </svg>
       {hp && (
         <div className="tip-in pointer-events-none absolute z-10 -translate-x-1/2 border border-ink bg-paper px-3 py-2 whitespace-nowrap" style={{ left: Math.min(Math.max(cx(hov!), 150), w - 150), top: 44 }}>
           <p className="text-[13px] font-medium">Month {hp.k > 0 ? `+${hp.k}` : hp.k}</p>
-          <p className="mono mt-0.5 text-[12px] text-flow">Same gmina: {share(hp.real).toFixed(1)}%</p>
-          <p className="mono mt-0.5 text-[12px] text-ink-2">Neighbouring gmina: {share(hp.placebo).toFixed(2)}%</p>
+          <p className="mono mt-0.5 text-[12px] text-flow">{share(hp.real).toFixed(1)}% of projects</p>
         </div>
       )}
     </div>
@@ -108,7 +96,6 @@ export function GrantTender() {
           <div className="flex flex-col gap-6">
             <Fig fig={pct(H.within_12m)} label="Tendered within 12 months" />
             <Fig fig={`${H.median_lag_months} mo`} label="Typical wait" tone="ink" />
-            <Fig fig={pct(H.placebo_12m)} label="Within 12 months, neighbouring gmina" tone="mute" />
           </div>
           <div className="min-w-0 overflow-hidden">
             <p className="t-meta mb-2 text-ink-2">Share of grant projects with a matching tender, by month</p>
@@ -141,8 +128,7 @@ export function GrantTender() {
           <details className="t-meta text-ink-2">
             <summary className="cursor-pointer list-none text-ink [&::-webkit-details-marker]:hidden">▸ <span className="underline underline-offset-4">Method</span></summary>
             <p className="t-body mt-3 max-w-[90ch] normal-case tracking-normal">
-              Polski Ład (PIS 1–9) and RPOZ grants, {G.period.grants}. Each project name is matched to the same gmina&apos;s tender titles on BZP, Poland&apos;s national board for tenders below the EU threshold.
-              Check: the same project matched against the next gmina in the voivodeship. Months after +12 rest on fewer projects.
+              Polski Ład (PIS 1–9) and RPOZ grants, {G.period.grants}. Each project name is matched to the same gmina&apos;s tender titles on BZP, Poland&apos;s national board for tenders below the EU threshold. Months after +12 rest on fewer projects.
             </p>
           </details>
         </div>

@@ -151,7 +151,7 @@ export function Story() {
         note="Real data · TED"
         visual={(c) => <MoneyShare clock={c} quarters={QUARTERS} chips={CYCLE_CHIPS} />} />
       <Chapter id="ch-5" index={5} kicker="Watch the money · 2 · Grant → tender" title={"The grant names\nthe project."}
-        sentence={`We matched Polish government grants (2021–23) to tenders on the national portal. ${pct(PITCH.grant.within12)} of funded projects got a matching tender within 12 months and ${pct(PITCH.grant.within18)} within 18, against ${pct(PITCH.grant.placebo12, 1)} and ${pct(PITCH.grant.placebo18, 1)} in the placebo check. Median lag: ${PITCH.grant.medianLagMonths} months.`}
+        sentence={`We matched Polish government grants (2021–23) to tenders on the national portal. ${pct(PITCH.grant.within12)} of funded projects got a matching tender within 12 months and ${pct(PITCH.grant.within18)} within 18. Median lag: ${PITCH.grant.medianLagMonths} months.`}
         status={{ tone: "measured", text: "Tested · found (Poland)" }}
         tag="Programmes ended in 2023: this shows the mechanism. Tenders are national, below the EU threshold."
         link={{ href: "/cliff#grant-tender", label: "Grant → tender, in detail ↗" }}
@@ -162,10 +162,8 @@ export function Story() {
               { label: "Funded · within 12 months", v: PITCH.grant.within12, tone: "flow", text: pct(PITCH.grant.within12) },
               { label: "Funded · within 18 months", v: PITCH.grant.within18, tone: "flow", text: pct(PITCH.grant.within18) },
               { label: "Funded · 12 months before", v: PITCH.grant.before12, tone: "ink", text: pct(PITCH.grant.before12, 1) },
-              { label: "Placebo · within 12 months", v: PITCH.grant.placebo12, tone: "mute", text: pct(PITCH.grant.placebo12, 1), dashed: true },
-              { label: "Placebo · within 18 months", v: PITCH.grant.placebo18, tone: "mute", text: pct(PITCH.grant.placebo18, 1), dashed: true },
             ]}
-            foot={[`MEDIAN LAG ${PITCH.grant.medianLagMonths} MONTHS · MOST TENDERS IN MONTH ${PITCH.grant.peakMonth}`, "PLACEBO CHECK SHOWN DASHED · METHOD ON /CLIFF"]} />
+            foot={[`MEDIAN LAG ${PITCH.grant.medianLagMonths} MONTHS · MOST TENDERS IN MONTH ${PITCH.grant.peakMonth}`, "METHOD ON /CLIFF"]} />
         )} />
       <Chapter id="ch-6" index={6} kicker="Watch the money · 3 · Tender profile" title={"EU money\nchanges the bid."}
         sentence={`EU-funded tenders behave differently. Works draw more bidders (${sgn(PE.works.single_bid.pp)} pp single-bid awards) but fail more often (${sgn(PE.works.fail.pp)} pp). Supplies get more single-bid awards (${sgn(PE.supplies.single_bid.pp)} pp). That changes how worth bidding a call is.`}
